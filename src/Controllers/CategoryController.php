@@ -359,29 +359,9 @@ class CategoryController extends Controller {
     }
 
     private function handleUploadedImage($file) {
-        $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $mime = finfo_file($finfo, $file['tmp_name']);
-        finfo_close($finfo);
-
-        if (!in_array($mime, $allowedMimeTypes)) {
-            return null;
-        }
-
         $uploadDir = __DIR__ . '/../../public/uploads/categories/';
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0777, true);
-        }
-
-        $ext = pathinfo($file['name'], PATHINFO_EXTENSION) ?: 'jpg';
-        $fileName = 'cat_' . time() . '_' . substr(md5(uniqid()), 0, 6) . '.' . $ext;
-        $targetPath = $uploadDir . $fileName;
-
-        if (move_uploaded_file($file['tmp_name'], $targetPath)) {
-            return '/uploads/categories/' . $fileName;
-        }
-
-        return null;
+        $fileName = \Core\Security::saveUploadedImage($file, $uploadDir, 'cat');
+        return $fileName ? ('/uploads/categories/' . $fileName) : null;
     }
 
     /**

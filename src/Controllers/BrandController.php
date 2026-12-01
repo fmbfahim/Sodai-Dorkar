@@ -28,25 +28,12 @@ class BrandController extends Controller {
         $country = $_POST['country'] ?? '';
         $image_path = null;
         
-        // Handle Image Upload
+        // Handle Image Upload (Hardened)
         if (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
-            $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            $mime = finfo_file($finfo, $_FILES['image']['tmp_name']);
-            finfo_close($finfo);
-
-            if (in_array($mime, $allowedMimeTypes)) {
-                $uploadDir = __DIR__ . '/../../public/uploads/brands/';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
-                }
-
-                $fileName = time() . '_' . basename($_FILES['image']['name']);
-                $targetPath = $uploadDir . $fileName;
-
-                if (move_uploaded_file($_FILES['image']['tmp_name'], $targetPath)) {
-                    $image_path = '/sodai-dorkar/public/uploads/brands/' . $fileName;
-                }
+            $uploadDir = __DIR__ . '/../../public/uploads/brands/';
+            $fileName = \Core\Security::saveUploadedImage($_FILES['image'], $uploadDir, 'brand');
+            if ($fileName) {
+                $image_path = '/uploads/brands/' . $fileName;
             }
         }
 
@@ -89,25 +76,12 @@ class BrandController extends Controller {
             'country' => $country
         ];
 
-        // Handle Image Upload
+        // Handle Image Upload (Hardened)
         if (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
-            $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            $mime = finfo_file($finfo, $_FILES['image']['tmp_name']);
-            finfo_close($finfo);
-
-            if (in_array($mime, $allowedMimeTypes)) {
-                $uploadDir = __DIR__ . '/../../public/uploads/brands/';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
-                }
-
-                $fileName = time() . '_' . basename($_FILES['image']['name']);
-                $targetPath = $uploadDir . $fileName;
-
-                if (move_uploaded_file($_FILES['image']['tmp_name'], $targetPath)) {
-                     $data['image_path'] = '/sodai-dorkar/public/uploads/brands/' . $fileName;
-                }
+            $uploadDir = __DIR__ . '/../../public/uploads/brands/';
+            $fileName = \Core\Security::saveUploadedImage($_FILES['image'], $uploadDir, 'brand');
+            if ($fileName) {
+                $data['image_path'] = '/uploads/brands/' . $fileName;
             }
         }
 

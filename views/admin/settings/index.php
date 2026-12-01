@@ -654,7 +654,7 @@
                         </div>
 
                         <div class="flex-1 w-full space-y-2.5">
-                            <input type="file" name="site_logo" id="site_logo_input" accept="image/png,image/webp,image/svg+xml,image/jpeg,image/gif"
+                            <input type="file" name="site_logo" id="site_logo_input" accept="image/png,image/webp,image/jpeg,image/gif"
                                    onchange="previewSiteLogo(this)"
                                    class="block w-full text-xs text-secondary-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 file:cursor-pointer cursor-pointer border border-secondary-300 rounded-lg p-1.5 bg-white">
                             

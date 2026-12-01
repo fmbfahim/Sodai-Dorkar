@@ -1,5 +1,9 @@
 <?php
 // public/migrate_phase2.php
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('403 Forbidden - CLI access only.');
+}
 
 // Adjust path to reach src/Core and config
 require_once __DIR__ . '/../src/Core/Database.php';

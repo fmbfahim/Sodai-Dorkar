@@ -1,5 +1,61 @@
+# ==============================================================================
+# SECURITY HARDENING & FORCE HTTPS (Production)
+# ==============================================================================
+Options -Indexes
+ServerSignature Off
+
+# Block direct access to hidden files & sensitive dotfiles (.git, .env, .htaccess, .cpanel.yml, .user.ini)
+<FilesMatch "(^\.|composer\.(json|lock)|package(-lock)?\.json|tailwind\.config\.js|\.cpanel\.yml|\.sql$|\.log$|\.bak$|\.swp$|\.md$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Block direct web access to legacy setup, migration, and debug scripts
+<FilesMatch "^(setup_.*|migration_.*|migrate_.*|finalize_db|add_fks|test_.*)\.php$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header unset X-Powered-By
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(self), geolocation=(self), payment=()"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+</IfModule>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    # 1. Block direct HTTP access to internal directories & dotfiles
+    RewriteRule (^|/)\. - [F,L]
+    RewriteRule ^(config|src|views|storage|scratch|node_modules|\.git|\.github)(/|$) - [F,L]
+    RewriteRule ^(setup_.*|migration_.*|migrate_.*|finalize_db|add_fks|test_.*)\.php$ - [F,L]
+
+    # 2. Force HTTPS (301 Permanent Redirect) on production domains (skip localhost / 127.0.0.1)
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # 3. Basic WAF rules: block obvious injection/traversal payloads in query string
+    RewriteCond %{QUERY_STRING} (\.\./|\.\.\\|%2e%2e%2f|%2e%2e/|etc/passwd|boot\.ini) [NC,OR]
+    RewriteCond %{QUERY_STRING} (<script|%3Cscript|javascript:|vbscript:) [NC,OR]
+    RewriteCond %{QUERY_STRING} (GLOBALS\[|_REQUEST\[|base64_encode\(|eval\() [NC,OR]
+    RewriteCond %{QUERY_STRING} (union(\s|%20|\+)+select|concat(\s|%20|\+)*\(|information_schema) [NC]
+    RewriteRule .* - [F,L]
 
     # Only strip /public/ via 301 for GET/HEAD requests (NEVER for POST/PUT/DELETE)
     RewriteCond %{REQUEST_METHOD} !^(POST|PUT|DELETE)$ [NC]

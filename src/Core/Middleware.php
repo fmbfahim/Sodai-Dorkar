@@ -208,10 +208,7 @@ class Middleware {
                 $_SESSION['flash_error'] = 'নিরাপত্তা টোকেন মেয়াদোত্তীর্ণ বা অমিল (419 Page Expired)। অনুগ্রহ করে আবার চেষ্টা করুন।';
 
                 $referer = $_SERVER['HTTP_REFERER'] ?? '';
-                $currentHost = $_SERVER['HTTP_HOST'] ?? '';
-                $refererHost = parse_url($referer, PHP_URL_HOST);
-
-                if (!empty($referer) && !empty($refererHost) && ($refererHost === $currentHost || (function_exists('str_ends_with') && str_ends_with($refererHost, $currentHost)))) {
+                if (!empty($referer) && \Core\Security::isSafeSameOriginUrl($referer)) {
                     header("Location: {$referer}");
                     exit;
                 }

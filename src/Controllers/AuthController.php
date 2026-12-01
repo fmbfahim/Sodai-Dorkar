@@ -33,13 +33,24 @@ class AuthController {
             return View::render('auth.login', ['error' => 'Please fill in all fields']);
         }
 
+        // Brute-Force Rate Limiting (max 6 failed attempts per 15 minutes per IP + username)
+        $clientIp = \Core\Security::clientIp();
+        $ipLimit  = \Core\Security::checkRateLimit('admin_login_ip', $clientIp, 12, 900);
+        $accLimit = \Core\Security::checkRateLimit('admin_login_acc', $clientIp . '|' . strtolower($username), 6, 900);
+        if ($ipLimit['blocked'] || $accLimit['blocked']) {
+            $waitMins = (int)ceil(max($ipLimit['retry_after'], $accLimit['retry_after']) / 60);
+            http_response_code(429);
+            return View::render('auth.login', ['error' => "অতিরিক্ত ভুল চেষ্টার কারণে সাময়িকভাবে লগইন ব্লক করা হয়েছে। অনুগ্রহ করে {$waitMins} মিনিট পর আবার চেষ্টা করুন।"]);
+        }
+
         $db = new Database(require __DIR__ . '/../../config/database.php');
 
         $corePhone = class_exists('\\Models\\Customer') ? \Models\Customer::extractCorePhone($username) : preg_replace('/\\D/', '', $username);
 
         $sql = "SELECT * FROM users WHERE username = :ident OR email = :ident OR phone = :ident";
         $params = ['ident' => $username];
-        if (!empty($corePhone)) {
+        // Only perform suffix/LIKE phone lookup when a full phone number (>=10 digits) was entered
+        if (!empty($corePhone) && strlen($corePhone) >= 10) {
             $sql .= " OR phone LIKE :phone_like OR username LIKE :user_phone";
             $params['phone_like'] = '%' . $corePhone . '%';
             $params['user_phone'] = '%' . $corePhone . '%';
@@ -53,6 +64,9 @@ class AuthController {
             if (($user['status'] ?? 'active') === 'inactive') {
                 return View::render('auth.login', ['error' => 'Your account has been deactivated. Please contact Super Admin.']);
             }
+
+            // Clear brute-force counters on successful login
+            \Core\Security::clearRateLimit('admin_login_acc', $clientIp . '|' . strtolower($username));
 
             if (session_status() === PHP_SESSION_NONE) session_start();
             session_regenerate_id(true);
@@ -97,6 +111,8 @@ class AuthController {
             }
             exit;
         } else {
+            \Core\Security::recordRateLimitAttempt('admin_login_ip', $clientIp, 900);
+            \Core\Security::recordRateLimitAttempt('admin_login_acc', $clientIp . '|' . strtolower($username), 900);
             return View::render('auth.login', ['error' => 'Invalid credentials']);
         }
     }

@@ -39,22 +39,12 @@ class SettingsController extends Controller {
             $settingModel->update('site_logo', '');
         }
 
-        // Handle uploaded file for site_logo
+        // Handle uploaded file for site_logo (Hardened)
         if (!empty($_FILES['site_logo']['name']) && $_FILES['site_logo']['error'] === UPLOAD_ERR_OK) {
             $uploadDir = dirname(__DIR__, 2) . '/public/uploads/settings/';
-            if (!is_dir($uploadDir)) {
-                @mkdir($uploadDir, 0755, true);
-            }
-
-            $file = $_FILES['site_logo'];
-            $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-            $allowed = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'];
-            if (in_array($ext, $allowed)) {
-                $filename = 'site_logo_' . time() . '.' . $ext;
-                $dest = $uploadDir . $filename;
-                if (move_uploaded_file($file['tmp_name'], $dest)) {
-                    $settingModel->update('site_logo', '/uploads/settings/' . $filename);
-                }
+            $filename = \Core\Security::saveUploadedImage($_FILES['site_logo'], $uploadDir, 'site_logo');
+            if ($filename) {
+                $settingModel->update('site_logo', '/uploads/settings/' . $filename);
             }
         }
 
@@ -70,22 +60,12 @@ class SettingsController extends Controller {
             $settingModel->update('site_share_image', '');
         }
 
-        // Handle uploaded file for site_share_image
+        // Handle uploaded file for site_share_image (Hardened)
         if (!empty($_FILES['site_share_image']['name']) && $_FILES['site_share_image']['error'] === UPLOAD_ERR_OK) {
             $uploadDir = dirname(__DIR__, 2) . '/public/uploads/settings/';
-            if (!is_dir($uploadDir)) {
-                @mkdir($uploadDir, 0755, true);
-            }
-
-            $file = $_FILES['site_share_image'];
-            $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-            $allowed = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
-            if (in_array($ext, $allowed)) {
-                $filename = 'site_share_image_' . time() . '.' . $ext;
-                $dest = $uploadDir . $filename;
-                if (move_uploaded_file($file['tmp_name'], $dest)) {
-                    $settingModel->update('site_share_image', '/uploads/settings/' . $filename);
-                }
+            $filename = \Core\Security::saveUploadedImage($_FILES['site_share_image'], $uploadDir, 'site_share_image');
+            if ($filename) {
+                $settingModel->update('site_share_image', '/uploads/settings/' . $filename);
             }
         }
         

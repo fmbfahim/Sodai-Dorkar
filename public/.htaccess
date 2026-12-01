@@ -1,11 +1,50 @@
-<IfModule mod_rewrite.c>
-    <IfModule mod_negotiation.c>
-        Options -MultiViews
-    </IfModule>
+Options -Indexes -MultiViews
+ServerSignature Off
 
+# Block dotfiles and legacy migration script inside public/
+<FilesMatch "(^\.|^migrate_phase2\.php$|\.sql$|\.log$|\.bak$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header unset X-Powered-By
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(self), geolocation=(self), payment=()"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+</IfModule>
+
+<IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Redirect Trailing Slashes...
+    # Block dotfiles & legacy migration script
+    RewriteRule (^|/)\. - [F,L]
+    RewriteRule ^migrate_phase2\.php$ - [F,L]
+
+    # Force HTTPS (301 Permanent Redirect) on production domains (skip localhost / 127.0.0.1)
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # Block obvious exploit payloads in query string
+    RewriteCond %{QUERY_STRING} (\.\./|\.\.\\|%2e%2e%2f|%2e%2e/|etc/passwd|boot\.ini) [NC,OR]
+    RewriteCond %{QUERY_STRING} (<script|%3Cscript|javascript:|vbscript:) [NC,OR]
+    RewriteCond %{QUERY_STRING} (GLOBALS\[|_REQUEST\[|base64_encode\(|eval\() [NC,OR]
+    RewriteCond %{QUERY_STRING} (union(\s|%20|\+)+select|concat(\s|%20|\+)*\(|information_schema) [NC]
+    RewriteRule .* - [F,L]
+
+    # Redirect Trailing Slashes (GET/HEAD only)
+    RewriteCond %{REQUEST_METHOD} !^(POST|PUT|DELETE)$ [NC]
+    RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^(.*)/$ /$1 [L,R=301]
 
     # Handle Front Controller...

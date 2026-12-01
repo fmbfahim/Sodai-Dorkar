@@ -1,22 +1,22 @@
 {
-  "name": "সদাই দরকার - অনলাইন গ্রোসারি শপ",
-  "short_name": "সদাই দরকার",
+  "name": "Sohoz Sodai - অনলাইন গ্রোসারি শপ",
+  "short_name": "Sohoz Sodai",
   "description": "তাজা শাকসবজি, ফলমূল ও দৈনন্দিন মুদি পণ্যের বিশ্বস্ত অনলাইন শপ",
-  "start_url": "/sodai-dorkar/public/",
-  "scope": "/sodai-dorkar/public/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#16a34a",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/sodai-dorkar/public/images/default-product.png",
+      "src": "/images/default-product.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/sodai-dorkar/public/images/default-product.png",
+      "src": "/images/default-product.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
@@ -25,12 +25,12 @@
   "shortcuts": [
     {
       "name": "শপ / বাজার",
-      "url": "/sodai-dorkar/public/shop",
+      "url": "/shop",
       "description": "সকল পণ্য দেখুন"
     },
     {
       "name": "অর্ডার লিস্ট",
-      "url": "/sodai-dorkar/public/account/orders",
+      "url": "/account/orders",
       "description": "আপনার অর্ডারসমূহ"
     }
   ]

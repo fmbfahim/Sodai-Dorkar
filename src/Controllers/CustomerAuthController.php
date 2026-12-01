@@ -107,19 +107,27 @@ class CustomerAuthController
             $this->redirect("$base/checkout/auth?error=missing_fields");
         }
 
+        // Brute-Force Rate Limiting (max 8 failed attempts per 15 minutes)
+        $clientIp = \Core\Security::clientIp();
+        $ipLimit  = \Core\Security::checkRateLimit('cust_login_ip', $clientIp, 15, 900);
+        $accLimit = \Core\Security::checkRateLimit('cust_login_acc', $clientIp . '|' . $phone, 8, 900);
+        if ($ipLimit['blocked'] || $accLimit['blocked']) {
+            $this->redirect("$base/checkout/auth?error=too_many_attempts");
+        }
+
         $customerModel = new \Models\Customer();
         $customer = $customerModel->findByPhone($phone);
 
         if ($customer) {
             $isPasswordValid = password_verify($password, $customer['password']);
-            $isPinValid      = (!empty($customer['reset_code']) && $password === $customer['reset_code']);
+            $isPinValid      = (!empty($customer['reset_code']) && hash_equals((string)$customer['reset_code'], (string)$password));
 
             // If customer password failed, check if user was made an agent with this password
             if (!$isPasswordValid && !$isPinValid) {
                 $core = \Models\Customer::extractCorePhone($phone);
                 $stmtU = $this->db->query(
                     "SELECT * FROM users WHERE role = 'agent' AND status = 'active' AND (phone = ? OR phone LIKE ? OR username = ?) LIMIT 1",
-                    [$phone, '%' . ($core ?: 'NONE') . '%', ($core ? 'agent_' . $core : 'NONE')]
+                    [$phone, '%' . ($core && strlen($core) >= 10 ? $core : 'NONE') . '%', ($core && strlen($core) >= 10 ? 'agent_' . $core : 'NONE')]
                 );
                 $agentUser = $stmtU->fetch();
                 if ($agentUser && password_verify($password, $agentUser['password'])) {
@@ -136,6 +144,7 @@ class CustomerAuthController
             }
 
             if ($isPasswordValid || $isPinValid) {
+                \Core\Security::clearRateLimit('cust_login_acc', $clientIp . '|' . $phone);
                 $this->startSession();
                 session_regenerate_id(true);
                 $_SESSION['customer_id']      = (int)$customer['id'];
@@ -156,8 +165,8 @@ class CustomerAuthController
                 }
 
                 $redirect = $_POST['redirect'] ?? $_GET['redirect'] ?? null;
-                if (!$redirect) {
-                    // If user is an agent and has no specific redirect, go to account or agent dashboard
+                if (!$redirect || !\Core\Security::isSafeSameOriginUrl((string)$redirect)) {
+                    // Prevent open redirects; only allow same-origin targets
                     $redirect = !empty($_SESSION['cart']) ? "$base/checkout" : "$base/account";
                 }
                 $this->redirect($redirect);
@@ -167,11 +176,12 @@ class CustomerAuthController
             $core = \Models\Customer::extractCorePhone($phone);
             $stmtU = $this->db->query(
                 "SELECT * FROM users WHERE role = 'agent' AND status = 'active' AND (phone = ? OR phone LIKE ? OR username = ?) LIMIT 1",
-                [$phone, '%' . ($core ?: 'NONE') . '%', ($core ? 'agent_' . $core : 'NONE')]
+                [$phone, '%' . ($core && strlen($core) >= 10 ? $core : 'NONE') . '%', ($core && strlen($core) >= 10 ? 'agent_' . $core : 'NONE')]
             );
             $agentUser = $stmtU->fetch();
 
             if ($agentUser && password_verify($password, $agentUser['password'])) {
+                \Core\Security::clearRateLimit('cust_login_acc', $clientIp . '|' . $phone);
                 $uniqueCode = 'CUST' . time() . rand(10, 99);
                 try {
                     $this->db->query(
@@ -205,6 +215,8 @@ class CustomerAuthController
             }
         }
 
+        \Core\Security::recordRateLimitAttempt('cust_login_ip', $clientIp, 900);
+        \Core\Security::recordRateLimitAttempt('cust_login_acc', $clientIp . '|' . $phone, 900);
         $this->redirect("$base/checkout/auth?error=invalid_credentials");
     }
 

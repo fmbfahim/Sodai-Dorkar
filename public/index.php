@@ -5,15 +5,28 @@ if (!ob_get_level()) {
     ob_start();
 }
 
+// ── Security Bootstrap: Force HTTPS (301 on live), Security Headers & Error Hiding ──
+require_once __DIR__ . '/../src/Core/Security.php';
+\Core\Security::enforceHttps();
+\Core\Security::sendSecurityHeaders();
+if (!\Core\Security::isLocalHost()) {
+    @ini_set('display_errors', '0');
+    @ini_set('display_startup_errors', '0');
+    @ini_set('expose_php', '0');
+}
+
 // ── Persistent Session Settings: Keep user logged in persistently (1 year lifetime) ──
 $sessionLifetime = 365 * 24 * 60 * 60; // 1 year (31,536,000 seconds)
 ini_set('session.gc_maxlifetime', (string)$sessionLifetime);
 ini_set('session.cookie_lifetime', (string)$sessionLifetime);
+ini_set('session.use_strict_mode', '1');
+ini_set('session.use_only_cookies', '1');
+ini_set('session.cookie_httponly', '1');
 
 // Isolated session storage so other scripts/sites on XAMPP do not garbage-collect our sessions
 $sessionSavePath = dirname(__DIR__) . '/storage/sessions';
 if (!is_dir($sessionSavePath)) {
-    @mkdir($sessionSavePath, 0775, true);
+    @mkdir($sessionSavePath, 0750, true);
 }
 if (is_dir($sessionSavePath) && is_writable($sessionSavePath)) {
     ini_set('session.save_path', $sessionSavePath);

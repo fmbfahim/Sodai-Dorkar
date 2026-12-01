@@ -456,20 +456,13 @@ class MarketingController extends Controller {
 
         $imagePath = trim($_POST['image_path'] ?? '');
 
-        // Handle uploaded image file if present
+        // Handle uploaded image file if present (Hardened)
         if (!empty($_FILES['custom_image']['name']) && $_FILES['custom_image']['error'] === UPLOAD_ERR_OK) {
             $uploadDir = dirname(__DIR__, 2) . '/public/uploads/marketing';
-            if (!is_dir($uploadDir)) {
-                @mkdir($uploadDir, 0755, true);
-            }
-            $ext = strtolower(pathinfo($_FILES['custom_image']['name'], PATHINFO_EXTENSION));
-            if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
-                $filename = 'post_' . time() . '_' . rand(100, 999) . '.' . $ext;
-                $dest = $uploadDir . '/' . $filename;
-                if (move_uploaded_file($_FILES['custom_image']['tmp_name'], $dest)) {
-                    $base = (strpos($_SERVER['REQUEST_URI'] ?? '', '/sodai-dorkar/public') !== false) ? '/sodai-dorkar/public' : '';
-                    $imagePath = $base . '/uploads/marketing/' . $filename;
-                }
+            $filename = \Core\Security::saveUploadedImage($_FILES['custom_image'], $uploadDir, 'post');
+            if ($filename) {
+                $base = (strpos($_SERVER['REQUEST_URI'] ?? '', '/sodai-dorkar/public') !== false) ? '/sodai-dorkar/public' : '';
+                $imagePath = $base . '/uploads/marketing/' . $filename;
             }
         }
 

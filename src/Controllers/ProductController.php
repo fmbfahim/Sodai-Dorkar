@@ -225,35 +225,12 @@ class ProductController extends Controller {
         $base = (strpos($_SERVER['REQUEST_URI'] ?? '', '/sodai-dorkar/public') !== false) ? '/sodai-dorkar/public' : '';
         $image_path = null;
 
-        // Handle Image Upload safely
+        // Handle Image Upload safely (Hardened)
         if (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
-            $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-            $mime = '';
-            if (function_exists('finfo_open')) {
-                $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                $mime = finfo_file($finfo, $_FILES['image']['tmp_name']);
-                finfo_close($finfo);
-            } elseif (function_exists('mime_content_type')) {
-                $mime = mime_content_type($_FILES['image']['tmp_name']);
-            } else {
-                $ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
-                $extMimes = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp'];
-                $mime = $extMimes[$ext] ?? '';
-            }
-
-            if (in_array($mime, $allowedMimeTypes)) {
-                $uploadDir = __DIR__ . '/../../public/uploads/products/';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
-                }
-
-                $cleanBase = preg_replace('/[^a-zA-Z0-9._-]/', '', basename($_FILES['image']['name']));
-                $fileName = time() . '_' . $cleanBase;
-                $targetPath = $uploadDir . $fileName;
-
-                if (move_uploaded_file($_FILES['image']['tmp_name'], $targetPath)) {
-                    $image_path = (!empty($base) ? $base : '') . '/uploads/products/' . $fileName;
-                }
+            $uploadDir = __DIR__ . '/../../public/uploads/products/';
+            $fileName = \Core\Security::saveUploadedImage($_FILES['image'], $uploadDir, 'prod');
+            if ($fileName) {
+                $image_path = (!empty($base) ? $base : '') . '/uploads/products/' . $fileName;
             }
         }
 
@@ -507,35 +484,12 @@ class ProductController extends Controller {
             'is_verified' => $is_verified
         ];
 
-        // Handle Image Upload safely
+        // Handle Image Upload safely (Hardened)
         if (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
-            $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-            $mime = '';
-            if (function_exists('finfo_open')) {
-                $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                $mime = finfo_file($finfo, $_FILES['image']['tmp_name']);
-                finfo_close($finfo);
-            } elseif (function_exists('mime_content_type')) {
-                $mime = mime_content_type($_FILES['image']['tmp_name']);
-            } else {
-                $ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
-                $extMimes = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp'];
-                $mime = $extMimes[$ext] ?? '';
-            }
-
-            if (in_array($mime, $allowedMimeTypes)) {
-                $uploadDir = __DIR__ . '/../../public/uploads/products/';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
-                }
-
-                $cleanBase = preg_replace('/[^a-zA-Z0-9._-]/', '', basename($_FILES['image']['name']));
-                $fileName = time() . '_' . $cleanBase;
-                $targetPath = $uploadDir . $fileName;
-
-                if (move_uploaded_file($_FILES['image']['tmp_name'], $targetPath)) {
-                    $data['image_path'] = (!empty($base) ? $base : '') . '/uploads/products/' . $fileName;
-                }
+            $uploadDir = __DIR__ . '/../../public/uploads/products/';
+            $fileName = \Core\Security::saveUploadedImage($_FILES['image'], $uploadDir, 'prod');
+            if ($fileName) {
+                $data['image_path'] = (!empty($base) ? $base : '') . '/uploads/products/' . $fileName;
             }
         }
 
@@ -1154,25 +1108,19 @@ class ProductController extends Controller {
             $purchase_unit_qty = floatval($p['purchase_unit_qty'] ?? 1.000);
             $selling_unit = !empty($p['selling_unit']) ? trim($p['selling_unit']) : $base_unit;
 
-            // Handle Image Upload for this specific row
+            // Handle Image Upload for this specific row (Hardened)
             $image_path = null;
             if (isset($_FILES['product_images']['name'][$index]) && $_FILES['product_images']['error'][$index] === UPLOAD_ERR_OK) {
-                $tmpName = $_FILES['product_images']['tmp_name'][$index];
-                
-                $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-                $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                $mime = finfo_file($finfo, $tmpName);
-                finfo_close($finfo);
-
-                if (in_array($mime, $allowedMimeTypes)) {
-                    $origName = basename($_FILES['product_images']['name'][$index]);
-                    $cleanName = preg_replace('/[^a-zA-Z0-9_\.-]/', '_', $origName);
-                    $fileName = time() . '_' . $index . '_' . $cleanName;
-                    $targetPath = $uploadDir . $fileName;
-
-                    if (move_uploaded_file($tmpName, $targetPath)) {
-                        $image_path = '/sodai-dorkar/public/uploads/products/' . $fileName;
-                    }
+                $rowFile = [
+                    'name'     => $_FILES['product_images']['name'][$index],
+                    'type'     => $_FILES['product_images']['type'][$index] ?? '',
+                    'tmp_name' => $_FILES['product_images']['tmp_name'][$index],
+                    'error'    => $_FILES['product_images']['error'][$index],
+                    'size'     => $_FILES['product_images']['size'][$index] ?? 0,
+                ];
+                $fileName = \Core\Security::saveUploadedImage($rowFile, $uploadDir, 'prod_' . (int)$index);
+                if ($fileName) {
+                    $image_path = '/uploads/products/' . $fileName;
                 }
             }
 

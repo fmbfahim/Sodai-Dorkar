@@ -363,21 +363,9 @@ class NotificationController
      */
     private function handleImageUpload(array $file): ?string
     {
-        $allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-        if (!in_array($file['type'], $allowed, true)) {
-            return null;
-        }
-
-        $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-        $filename = 'push_promo_' . time() . '_' . rand(100, 999) . '.' . $ext;
         $uploadDir = __DIR__ . '/../../public/uploads/notifications/';
-
-        if (!is_dir($uploadDir)) {
-            @mkdir($uploadDir, 0755, true);
-        }
-
-        $dest = $uploadDir . $filename;
-        if (move_uploaded_file($file['tmp_name'], $dest)) {
+        $filename = \Core\Security::saveUploadedImage($file, $uploadDir, 'push_promo');
+        if ($filename) {
             $base = $this->base();
             return "{$base}/uploads/notifications/{$filename}";
         }

@@ -153,24 +153,10 @@ class HrController extends Controller {
 
         $photoPath = null;
         if (!empty($_FILES['photo']['name']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
-            $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            $mime = finfo_file($finfo, $_FILES['photo']['tmp_name']);
-            finfo_close($finfo);
-
-            if (in_array($mime, $allowedMimeTypes)) {
-                $uploadDir = __DIR__ . '/../../public/uploads/employees/';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
-                }
-
-                $ext = pathinfo($_FILES['photo']['name'], PATHINFO_EXTENSION);
-                $fileName = 'emp_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-                $targetPath = $uploadDir . $fileName;
-
-                if (move_uploaded_file($_FILES['photo']['tmp_name'], $targetPath)) {
-                    $photoPath = '/uploads/employees/' . $fileName;
-                }
+            $uploadDir = __DIR__ . '/../../public/uploads/employees/';
+            $fileName = \Core\Security::saveUploadedImage($_FILES['photo'], $uploadDir, 'emp');
+            if ($fileName) {
+                $photoPath = '/uploads/employees/' . $fileName;
             }
         }
 
@@ -346,24 +332,10 @@ class HrController extends Controller {
 
         $photoPath = $existing['photo_path'];
         if (!empty($_FILES['photo']['name']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
-            $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            $mime = finfo_file($finfo, $_FILES['photo']['tmp_name']);
-            finfo_close($finfo);
-
-            if (in_array($mime, $allowedMimeTypes)) {
-                $uploadDir = __DIR__ . '/../../public/uploads/employees/';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
-                }
-
-                $ext = pathinfo($_FILES['photo']['name'], PATHINFO_EXTENSION);
-                $fileName = 'emp_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-                $targetPath = $uploadDir . $fileName;
-
-                if (move_uploaded_file($_FILES['photo']['tmp_name'], $targetPath)) {
-                    $photoPath = '/uploads/employees/' . $fileName;
-                }
+            $uploadDir = __DIR__ . '/../../public/uploads/employees/';
+            $fileName = \Core\Security::saveUploadedImage($_FILES['photo'], $uploadDir, 'emp');
+            if ($fileName) {
+                $photoPath = '/uploads/employees/' . $fileName;
             }
         }
 
