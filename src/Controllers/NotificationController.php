@@ -108,6 +108,7 @@ class NotificationController
             'status'          => $status,
             'expires_at'      => $expiresAt,
         ]);
+        \Core\Cache::flushBucket('notifications');
 
         if ($broadcastNow) {
             $stats = $this->model->getStats();
@@ -198,6 +199,7 @@ class NotificationController
             'status'          => $status,
             'expires_at'      => $expiresAt,
         ]);
+        \Core\Cache::flushBucket('notifications');
 
         $_SESSION['flash_success'] = 'নোটিফিকেশন সফলভাবে আপডেট করা হয়েছে!';
         header("Location: {$base}/admin/notifications");
@@ -214,6 +216,7 @@ class NotificationController
         $id = (int)($_POST['id'] ?? 0);
 
         $this->model->delete($id);
+        \Core\Cache::flushBucket('notifications');
         $_SESSION['flash_success'] = 'নোটিফিকেশন মুছে ফেলা হয়েছে।';
         header("Location: {$base}/admin/notifications");
         exit;
@@ -227,6 +230,7 @@ class NotificationController
         Middleware::auth(['admin', 'manager']);
         $id = (int)($_POST['id'] ?? 0);
         $newStatus = $this->model->toggleStatus($id);
+        \Core\Cache::flushBucket('notifications');
 
         $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
                || (isset($_POST['is_ajax']) && $_POST['is_ajax'] == '1');
@@ -266,6 +270,7 @@ class NotificationController
         if ($notification['status'] !== 'active') {
             $this->model->update($id, array_merge($notification, ['status' => 'active']));
         }
+        \Core\Cache::flushBucket('notifications');
 
         $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
         if ($isAjax) {
@@ -288,16 +293,27 @@ class NotificationController
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * API: Get active promo push notifications & order updates for app/website
+     * API: Get active promo push notifications & order updates for app/website (Cached: 0 DB queries on hit!)
      */
     public function apiActive()
     {
-        header('Content-Type: application/json');
-        header('Cache-Control: no-cache, no-store, must-revalidate');
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: private, max-age=60');
 
         $customerId = isset($_SESSION['customer_id']) ? (int)$_SESSION['customer_id'] : null;
         $isLoggedIn = !empty($customerId);
-        $notifications = $this->model->getActiveForUser($customerId, $isLoggedIn, 30);
+
+        // Release PHP session file lock immediately so concurrent requests never queue up
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        $cacheKey = $isLoggedIn ? ('active_cust_' . $customerId) : 'active_guest_v1';
+        $ttl      = $isLoggedIn ? 45 : 120;
+
+        $notifications = \Core\Cache::remember($cacheKey, $ttl, function () use ($customerId, $isLoggedIn) {
+            return $this->model->getActiveForUser($customerId, $isLoggedIn, 30);
+        }, 'notifications');
 
         echo json_encode([
             'success'       => true,

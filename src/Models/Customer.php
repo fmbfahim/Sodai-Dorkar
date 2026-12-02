@@ -21,7 +21,7 @@ class Customer {
         if ($ensured) return;
         $ensured = true;
 
-        try {
+        \Core\Cache::runSchemaOnce('customers_schema_v1', function () {
             $stmt = $this->db->query("SHOW COLUMNS FROM customers");
             $existingCols = $stmt ? $stmt->fetchAll(\PDO::FETCH_COLUMN) : [];
 
@@ -48,9 +48,7 @@ class Customer {
                     }
                 }
             }
-        } catch (\Throwable $e) {
-            // ignore if table doesn't exist yet
-        }
+        });
     }
 
     /**

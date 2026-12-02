@@ -1,10 +1,10 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-    content: ["./public/**/*.{php,html,js}", "./views/**/*.{php,html,js}"],
+    content: ["./public/**/*.{php,html,js}", "./views/**/*.{php,html,js}", "./src/**/*.{php,js}"],
     theme: {
         extend: {
             fontFamily: {
-                sans: ['Outfit', 'sans-serif'],
+                sans: ["'Hind Siliguri'", "'Outfit'", 'sans-serif'],
             },
             colors: {
                 primary: {

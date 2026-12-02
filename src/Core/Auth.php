@@ -203,6 +203,15 @@ class Auth {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
+
+        $needCustRestore = empty($_SESSION['customer_id']) && !empty($_COOKIE['sd_cust_remember']);
+        $needUserRestore = empty($_SESSION['user_id']) && !empty($_COOKIE['sd_user_remember']);
+
+        // Fast-path: ZERO DB connection needed when no remember-me restore is required!
+        if (!$needCustRestore && !$needUserRestore) {
+            return;
+        }
+
         $db = $db ?: self::getDb();
 
         // 1. Restore Customer Session if missing

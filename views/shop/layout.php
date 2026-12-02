@@ -211,25 +211,12 @@ if (empty($finalOgImage)) {
             }, true);
         })();
     </script>
-    <link href="<?= $base ?>/css/output.css" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com"></script>
+    <?php $cssVer = @filemtime(__DIR__ . '/../../public/css/output.css') ?: '1'; ?>
+    <link href="<?= $base ?>/css/output.css?v=<?= $cssVer ?>" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ["'Hind Siliguri'", "'Outfit'", 'sans-serif'],
-                    }
-                }
-            }
-        };
-    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800;900&display=swap');
-        
         * {
             font-family: 'Hind Siliguri', 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
         }
@@ -3551,9 +3538,13 @@ $currentProductId = isset($product['id']) ? (int)$product['id'] : (isset($_GET['
             return text.toString().replace(/[&<>"']/g, m => map[m]);
         }
 
-        // Initialize fetch on load and periodically check for new order status/promo updates
-        fetchActiveNotifications();
-        setInterval(fetchActiveNotifications, 45000);
+        // Defer initial fetch slightly so page paints immediately, poll every 3 minutes, and pause in background tabs
+        setTimeout(() => {
+            if (!document.hidden) fetchActiveNotifications();
+        }, 1500);
+        setInterval(() => {
+            if (!document.hidden) fetchActiveNotifications();
+        }, 180000);
     })();
     </script>
 </body>

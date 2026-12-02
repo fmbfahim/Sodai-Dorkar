@@ -112,11 +112,23 @@
     }
     </style>
 
-    <div class="flex justify-between items-center mb-6">
+    <?php $cacheStats = class_exists('\Core\Cache') ? \Core\Cache::stats() : ['files' => 0, 'size_kb' => 0]; ?>
+    <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
         <div>
             <h1 class="text-2xl font-bold text-secondary-900">সেটিংস (Settings)</h1>
-            <p class="text-secondary-500 text-xs mt-1">সিস্টেম কনফিগারেশন, ডেলিভারি চার্জ ও জেনারেল ইনফো।</p>
+            <p class="text-secondary-500 text-xs mt-1">সিস্টেম কনফিগারেশন, ডেলিভারি চার্জ, ক্যাশ ও জেনারেল ইনফো।</p>
         </div>
+        <form action="<?= $base ?>/admin/settings/clear-cache" method="POST" class="flex items-center gap-2">
+            <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
+            <span class="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                <span>⚡ ক্যাশ সক্রিয়:</span>
+                <span><?= (int)$cacheStats['files'] ?> ফাইল (<?= htmlspecialchars((string)$cacheStats['size_kb']) ?> KB)</span>
+            </span>
+            <button type="submit" class="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs transition-all cursor-pointer active:scale-95">
+                <ion-icon name="flash-outline" class="text-base"></ion-icon>
+                <span>ক্যাশ ক্লিয়ার করুন (Clear Cache)</span>
+            </button>
+        </form>
     </div>
 
     <!-- Settings Sub-Navigation Tabs -->
@@ -144,6 +156,12 @@
     <div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative mb-4" role="alert">
         <strong class="font-bold">Success!</strong>
         <span class="block sm:inline">Settings updated successfully.</span>
+    </div>
+    <?php endif; ?>
+    <?php if (isset($_GET['cache_cleared'])): ?>
+    <div class="bg-emerald-100 border border-emerald-400 text-emerald-800 px-4 py-3 rounded-xl relative mb-4 flex items-center gap-2 text-sm font-bold" role="alert">
+        <span>⚡</span>
+        <span>সার্ভারের সকল ক্যাশ সফলভাবে ক্লিয়ার করা হয়েছে! নতুন ডেটা এখন লাইভ লোড হবে।</span>
     </div>
     <?php endif; ?>
 

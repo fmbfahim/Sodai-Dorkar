@@ -28,7 +28,7 @@ class PushNotification
         if (self::$schemaChecked) return;
         self::$schemaChecked = true;
 
-        try {
+        \Core\Cache::runSchemaOnce('push_notifications_v1', function () {
             $this->db->query("CREATE TABLE IF NOT EXISTS push_notifications (
                 id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
                 customer_id INT UNSIGNED NULL,
@@ -66,26 +66,20 @@ class PushNotification
                 INDEX idx_customer (customer_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-            // Self-healing columns for previously created tables
-            try {
-                $this->db->query("ALTER TABLE push_notifications ADD COLUMN customer_id INT UNSIGNED NULL AFTER id");
-            } catch (\Throwable $e) {}
-
-            try {
-                $this->db->query("ALTER TABLE push_notifications ADD COLUMN order_id INT UNSIGNED NULL AFTER customer_id");
-            } catch (\Throwable $e) {}
-
-            try {
-                $this->db->query("ALTER TABLE push_notifications ADD COLUMN type VARCHAR(30) DEFAULT 'promo' AFTER order_id");
-            } catch (\Throwable $e) {}
-
+            $cols = $this->db->query("SHOW COLUMNS FROM push_notifications")->fetchAll(\PDO::FETCH_COLUMN);
+            if (!in_array('customer_id', $cols, true)) {
+                try { $this->db->query("ALTER TABLE push_notifications ADD COLUMN customer_id INT UNSIGNED NULL AFTER id"); } catch (\Throwable $e) {}
+            }
+            if (!in_array('order_id', $cols, true)) {
+                try { $this->db->query("ALTER TABLE push_notifications ADD COLUMN order_id INT UNSIGNED NULL AFTER customer_id"); } catch (\Throwable $e) {}
+            }
+            if (!in_array('type', $cols, true)) {
+                try { $this->db->query("ALTER TABLE push_notifications ADD COLUMN type VARCHAR(30) DEFAULT 'promo' AFTER order_id"); } catch (\Throwable $e) {}
+            }
             try {
                 $this->db->query("ALTER TABLE push_notifications MODIFY COLUMN target_audience VARCHAR(50) DEFAULT 'all'");
             } catch (\Throwable $e) {}
-
-        } catch (\Throwable $e) {
-            error_log("PushNotification::ensureSchema error: " . $e->getMessage());
-        }
+        });
     }
 
     /**

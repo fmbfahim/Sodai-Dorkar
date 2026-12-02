@@ -22,27 +22,32 @@ class Order {
         if ($ensured) return;
         $ensured = true;
 
-        try {
+        \Core\Cache::runSchemaOnce('order_items_decimal_v1', function () {
             $stmt = $this->db->query("SHOW COLUMNS FROM order_items");
-            $existingCols = $stmt->fetchAll(\PDO::FETCH_COLUMN);
+            $cols = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+            $colTypes = [];
+            foreach ($cols as $c) {
+                $colTypes[$c['Field']] = strtolower((string)($c['Type'] ?? ''));
+            }
 
-            if (!in_array('actual_weight_note', $existingCols)) {
+            if (!isset($colTypes['actual_weight_note'])) {
                 try {
                     $this->db->query("ALTER TABLE order_items ADD COLUMN actual_weight_note VARCHAR(255) NULL AFTER price");
                 } catch (\Throwable $e) {}
             }
 
-            // Ensure quantity and base_qty are decimals to handle fractional weights (e.g. 1.100 kg, 0.200 kg)
-            try {
-                $this->db->query("ALTER TABLE order_items MODIFY COLUMN quantity DECIMAL(10,3) NOT NULL DEFAULT 1.000");
-            } catch (\Throwable $e) {}
+            if (isset($colTypes['quantity']) && strpos($colTypes['quantity'], 'decimal') === false) {
+                try {
+                    $this->db->query("ALTER TABLE order_items MODIFY COLUMN quantity DECIMAL(10,3) NOT NULL DEFAULT 1.000");
+                } catch (\Throwable $e) {}
+            }
 
-            try {
-                $this->db->query("ALTER TABLE order_items MODIFY COLUMN base_qty DECIMAL(10,3) NOT NULL DEFAULT 1.000");
-            } catch (\Throwable $e) {}
-        } catch (\Throwable $e) {
-            // Silently continue if database is not reachable at construct
-        }
+            if (isset($colTypes['base_qty']) && strpos($colTypes['base_qty'], 'decimal') === false) {
+                try {
+                    $this->db->query("ALTER TABLE order_items MODIFY COLUMN base_qty DECIMAL(10,3) NOT NULL DEFAULT 1.000");
+                } catch (\Throwable $e) {}
+            }
+        });
     }
 
     public function all() {

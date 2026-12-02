@@ -71,7 +71,10 @@ class Category {
                 'image_path' => $data['image_path'] ?? null
             ]);
         }
-        return $this->db->lastInsertId();
+        $id = $this->db->lastInsertId();
+        \Core\Cache::flushBucket('categories');
+        \Core\Cache::flushBucket('catalog');
+        return $id;
     }
 
     public function update($id, $data) {
@@ -96,12 +99,16 @@ class Category {
 
         $sql = "UPDATE categories SET " . implode(', ', $fields) . " WHERE id = :id";
         $this->db->query($sql, $params);
+        \Core\Cache::flushBucket('categories');
+        \Core\Cache::flushBucket('catalog');
     }
 
     public function delete($id) {
         // Validation: Check if products exist in category? 
         // For now, constraint set nulls, so safe to delete.
         $this->db->query("DELETE FROM categories WHERE id = :id", ['id' => $id]);
+        \Core\Cache::flushBucket('categories');
+        \Core\Cache::flushBucket('catalog');
     }
 
     public static function getImageUrl($imagePath, $base = null) {

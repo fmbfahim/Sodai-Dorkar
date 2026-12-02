@@ -14,29 +14,30 @@ class Setting {
 
     public static function getAll() {
         try {
-            $model = new self();
-            $stmt = $model->db->query("SELECT * FROM settings");
-            $results = $stmt->fetchAll();
-            $settings = [];
-            foreach ($results as $row) {
-                $settings[$row['key_name']] = $row['value'];
-            }
-            return $settings;
+            return \Core\Cache::remember('all', 3600, function () {
+                $model = new self();
+                $stmt = $model->db->query("SELECT key_name, value FROM settings");
+                $results = $stmt->fetchAll();
+                $settings = [];
+                foreach ($results as $row) {
+                    $settings[$row['key_name']] = $row['value'];
+                }
+                return $settings;
+            }, 'settings');
         } catch (\Throwable $e) {
             return [];
         }
     }
 
     public function get($key, $default = null) {
-        $stmt = $this->db->query("SELECT value FROM settings WHERE key_name = :key", ['key' => $key]);
-        $row = $stmt->fetch();
-        return $row ? $row['value'] : $default;
+        $all = self::getAll();
+        return array_key_exists($key, $all) ? $all[$key] : $default;
     }
 
     public static function getValue($key, $default = null) {
         try {
-            $model = new self();
-            return $model->get($key, $default);
+            $all = self::getAll();
+            return array_key_exists($key, $all) ? $all[$key] : $default;
         } catch (\Throwable $e) {
             return $default;
         }
@@ -50,11 +51,13 @@ class Setting {
         } else {
             $this->db->query("INSERT INTO settings (key_name, value) VALUES (:key, :value)", ['key' => $key, 'value' => $value]);
         }
+        // Invalidate settings & catalog caches immediately on update
+        \Core\Cache::flushBucket('settings');
+        \Core\Cache::flushBucket('catalog');
     }
 
     public static function getMultiple(array $keys) {
-        $model = new self();
-        $all = $model->getAll();
+        $all = self::getAll();
         $result = [];
         foreach ($keys as $key) {
             $result[$key] = $all[$key] ?? null;

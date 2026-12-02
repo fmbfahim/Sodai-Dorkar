@@ -28,7 +28,7 @@ class Coupon
         if (self::$schemaChecked) return;
         self::$schemaChecked = true;
 
-        try {
+        \Core\Cache::runSchemaOnce('coupons_schema_v1', function () {
             $this->db->query("CREATE TABLE IF NOT EXISTS coupons (
                 id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
                 code VARCHAR(50) UNIQUE NOT NULL,
@@ -117,9 +117,7 @@ class Coupon
                     $this->create($d);
                 }
             }
-        } catch (\Throwable $e) {
-            error_log("Coupon::ensureSchema error: " . $e->getMessage());
-        }
+        });
     }
 
     /**

@@ -337,6 +337,7 @@ function renderStorefrontProductCard($product, $pIdx, $isFiltered, $base, $local
                  alt="<?= htmlspecialchars($product['name']) ?>" 
                  class="h-full w-full object-contain mix-blend-multiply transition-transform duration-500 group-hover/img:scale-105" 
                  loading="lazy"
+                 decoding="async"
                  onerror="this.onerror=null; this.src='<?= $fallbackImg ?>';">
         </a>
 
@@ -423,6 +424,40 @@ function renderStorefrontProductCard($product, $pIdx, $isFiltered, $base, $local
                 <?php endif; ?>
             </div>
         </div>
+    </div>
+    <?php
+}
+}
+
+// Fast AJAX Partial Cards Response (returns only the next batch of product cards for instant infinite scroll / Load More)
+if (!empty($isPartialCards)) {
+    ob_end_clean();
+    header('Content-Type: text/html; charset=utf-8');
+    header('X-Has-More: ' . (!empty($hasMoreProducts) ? '1' : '0'));
+    header('X-Remaining: ' . (int)($remainingProducts ?? 0));
+    $compactFlag = ($homeVariant === 'variant_2');
+    $baseOffset = (int)($offset ?? 0);
+    foreach (($products ?? []) as $idx => $prod) {
+        renderStorefrontProductCard($prod, $baseOffset + $idx, !empty($isFiltered), $base, $locale, $__, $compactFlag);
+    }
+    return;
+}
+
+if (!function_exists('renderLoadMoreTrigger')) {
+function renderLoadMoreTrigger($hasMoreProducts, $remainingProducts, $currentPage, $locale) {
+    if (empty($hasMoreProducts)) return;
+    $nextPage = (int)($currentPage ?? 1) + 1;
+    $rem = (int)($remainingProducts ?? 0);
+    ?>
+    <div id="load-more-products-wrap" class="mt-6 mb-2 flex flex-col items-center justify-center gap-2" data-next-page="<?= $nextPage ?>" data-has-more="1">
+        <button type="button" id="load-more-products-btn" onclick="loadMoreCatalogProducts()"
+                class="inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-white hover:bg-emerald-50 text-emerald-800 border-2 border-emerald-600/80 font-black text-xs sm:text-sm shadow-xs hover:shadow-md transition-all active:scale-95 cursor-pointer">
+            <span id="load-more-btn-text"><?= $locale === 'bn' ? "আরও পণ্য দেখুন (বাকি {$rem}টি)" : "Load More Products ({$rem} left)" ?></span>
+            <svg id="load-more-spinner" class="hidden animate-spin h-4 w-4 text-emerald-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+        </button>
     </div>
     <?php
 }
@@ -803,7 +838,7 @@ $isAdminViewer = !empty($_SESSION['user_id']) && in_array($_SESSION['role'] ?? '
                             <span class="font-bold text-emerald-800 truncate"><?= htmlspecialchars($activeSubCatName) ?></span>
                         <?php endif; ?>
                         <span class="text-[10px] font-bold bg-white text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
-                            <?= count($products) ?> <?= $locale === 'bn' ? 'টি পণ্য' : 'items' ?>
+                            <?= (int)($totalProducts ?? count($products)) ?> <?= $locale === 'bn' ? 'টি পণ্য' : 'items' ?>
                         </span>
                     </div>
                     <a href="<?= $base ?>/<?= $variantQueryFirst ?>" class="text-xs font-bold text-red-600 hover:text-red-700 flex items-center gap-1 shrink-0 ml-2 hover:bg-red-50 px-2.5 py-1 rounded-lg transition-colors border border-red-200/60">
@@ -830,6 +865,7 @@ $isAdminViewer = !empty($_SESSION['user_id']) && in_array($_SESSION['role'] ?? '
                             <?php renderStorefrontProductCard($product, $pIdx, $isFiltered, $base, $locale, $__, false); ?>
                         <?php endforeach; ?>
                     </div>
+                    <?php renderLoadMoreTrigger($hasMoreProducts ?? false, $remainingProducts ?? 0, $currentPage ?? 1, $locale); ?>
                 <?php endif; ?>
             </div>
 
@@ -983,6 +1019,7 @@ $isAdminViewer = !empty($_SESSION['user_id']) && in_array($_SESSION['role'] ?? '
                             <?php renderStorefrontProductCard($product, $pIdx, $isFiltered, $base, $locale, $__, true); ?>
                         <?php endforeach; ?>
                     </div>
+                    <?php renderLoadMoreTrigger($hasMoreProducts ?? false, $remainingProducts ?? 0, $currentPage ?? 1, $locale); ?>
                 <?php endif; ?>
             </div>
 
@@ -996,9 +1033,6 @@ $isAdminViewer = !empty($_SESSION['user_id']) && in_array($_SESSION['role'] ?? '
      Mobile-First Compact Hero + 4-Col App Category Grid + Swipeable Flash Deals + Sticky Filter Catalog
      ========================================================================= -->
 <?php
-    $dealProducts = array_values(array_filter($products, function($p) {
-        return \Models\Product::hasDiscount($p) || !empty($p['special_badge']) || intval($p['demand_percentage'] ?? 0) >= 30;
-    }));
     $spotlightDeals = array_slice(!empty($dealProducts) ? $dealProducts : $products, 0, 6);
 ?>
 <main class="w-full max-w-[1640px] mx-auto px-2.5 sm:px-5 py-2.5 sm:py-5 space-y-3.5 sm:space-y-6">
@@ -1183,7 +1217,7 @@ $isAdminViewer = !empty($_SESSION['user_id']) && in_array($_SESSION['role'] ?? '
                         <span class="w-2 h-4 rounded-full bg-emerald-600"></span>
                         <span><?= htmlspecialchars($isFiltered ? ($activeCat['name'] ?? $bannerTitle) : ($locale === 'bn' ? 'সকল নিত্যপ্রয়োজনীয় পণ্যসমূহ' : 'All Daily Essentials')) ?></span>
                         <span class="text-[10px] sm:text-xs font-bold bg-emerald-100/80 text-emerald-800 px-2 py-0.5 rounded-full">
-                            <?= count($products) ?>
+                            <?= (int)($totalProducts ?? count($products)) ?>
                         </span>
                     </h2>
                     <?php if ($isFiltered): ?>
@@ -1235,11 +1269,84 @@ $isAdminViewer = !empty($_SESSION['user_id']) && in_array($_SESSION['role'] ?? '
                     <?php renderStorefrontProductCard($product, $pIdx, $isFiltered, $base, $locale, $__, false); ?>
                 <?php endforeach; ?>
             </div>
+            <?php renderLoadMoreTrigger($hasMoreProducts ?? false, $remainingProducts ?? 0, $currentPage ?? 1, $locale); ?>
         <?php endif; ?>
     </section>
 
 </main>
 <?php endif; ?>
+
+<script>
+(function() {
+    let isLoadingMore = false;
+    window.loadMoreCatalogProducts = async function() {
+        const wrap = document.getElementById('load-more-products-wrap');
+        const grid = document.getElementById('products-catalog-grid');
+        if (!wrap || !grid || isLoadingMore || wrap.dataset.hasMore !== '1') return;
+
+        isLoadingMore = true;
+        const nextPage = parseInt(wrap.dataset.nextPage || '2', 10);
+        const btn = document.getElementById('load-more-products-btn');
+        const txt = document.getElementById('load-more-btn-text');
+        const spin = document.getElementById('load-more-spinner');
+        if (btn) btn.disabled = true;
+        if (spin) spin.classList.remove('hidden');
+
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('page', String(nextPage));
+            url.searchParams.set('partial_cards', '1');
+
+            const res = await fetch(url.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+
+            const html = await res.text();
+            const hasMore = res.headers.get('X-Has-More') === '1';
+            const remaining = parseInt(res.headers.get('X-Remaining') || '0', 10);
+
+            if (html.trim()) {
+                grid.insertAdjacentHTML('beforeend', html);
+                if (typeof window.syncAllProductCardsWithCart === 'function') {
+                    window.syncAllProductCardsWithCart();
+                } else if (typeof window.updateCartBadgeAndButtons === 'function') {
+                    window.updateCartBadgeAndButtons();
+                }
+            }
+
+            if (hasMore && remaining > 0) {
+                wrap.dataset.nextPage = String(nextPage + 1);
+                wrap.dataset.hasMore = '1';
+                if (txt) {
+                    const isBn = (window.SODAI_STATE?.locale || 'bn') === 'bn';
+                    txt.textContent = isBn ? ('আরও পণ্য দেখুন (বাকি ' + remaining + 'টি)') : ('Load More Products (' + remaining + ' left)');
+                }
+            } else {
+                wrap.dataset.hasMore = '0';
+                wrap.remove();
+            }
+        } catch (err) {
+            console.error('Load more products failed:', err);
+        } finally {
+            isLoadingMore = false;
+            if (btn) btn.disabled = false;
+            if (spin) spin.classList.add('hidden');
+        }
+    };
+
+    // Smooth Infinite Scroll: auto-load next 24 products as shopper scrolls near bottom
+    if ('IntersectionObserver' in window) {
+        const wrap = document.getElementById('load-more-products-wrap');
+        if (wrap) {
+            const io = new IntersectionObserver((entries) => {
+                if (entries[0] && entries[0].isIntersecting) {
+                    window.loadMoreCatalogProducts();
+                }
+            }, { rootMargin: '400px 0px' });
+            io.observe(wrap);
+        }
+    }
+})();
+</script>
 
 <?php 
 $content = ob_get_clean();

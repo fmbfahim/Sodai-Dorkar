@@ -22,7 +22,7 @@ class IncompleteOrder {
         if (self::$schemaEnsured) return;
         self::$schemaEnsured = true;
 
-        try {
+        \Core\Cache::runSchemaOnce('incomplete_orders_v1', function () {
             $this->db->query("CREATE TABLE IF NOT EXISTS `incomplete_orders` (
                 `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
                 `session_id` varchar(128) NOT NULL,
@@ -45,9 +45,7 @@ class IncompleteOrder {
                 KEY `idx_status` (`status`),
                 KEY `idx_updated` (`updated_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-        } catch (\Throwable $e) {
-            error_log("IncompleteOrder::ensureSchema error: " . $e->getMessage());
-        }
+        });
     }
 
     /**

@@ -1,8 +1,12 @@
 <?php
 
-// Prevent early header dispatch via output buffering
+// Enable Gzip output compression if supported by client & not already enabled by server
 if (!ob_get_level()) {
-    ob_start();
+    if (!ini_get('zlib.output_compression') && isset($_SERVER['HTTP_ACCEPT_ENCODING']) && stripos($_SERVER['HTTP_ACCEPT_ENCODING'], 'gzip') !== false && function_exists('ob_gzhandler')) {
+        ob_start('ob_gzhandler');
+    } else {
+        ob_start();
+    }
 }
 
 // ── Security Bootstrap: Force HTTPS (301 on live), Security Headers & Error Hiding ──
@@ -380,6 +384,7 @@ $router->get('/admin/accounts', 'AccountController@index');
 // Settings
 $router->get('/admin/settings', 'SettingsController@index');
 $router->post('/admin/settings/update', 'SettingsController@update');
+$router->post('/admin/settings/clear-cache', 'SettingsController@clearCache');
 $router->get('/admin/ecommerce-settings', 'SettingsController@ecommerce');
 $router->post('/admin/ecommerce-settings/update', 'SettingsController@updateEcommerce');
 $router->post('/admin/settings/test-sms', 'SettingsController@sendTestSms');

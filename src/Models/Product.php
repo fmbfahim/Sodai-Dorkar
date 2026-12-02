@@ -21,7 +21,7 @@ class Product {
         if ($ensured) return;
         $ensured = true;
 
-        try {
+        \Core\Cache::runSchemaOnce('products_schema_v1', function () {
             $stmt = $this->db->query("SHOW COLUMNS FROM products");
             $existingCols = $stmt->fetchAll(\PDO::FETCH_COLUMN);
 
@@ -84,9 +84,7 @@ class Product {
                     INDEX idx_order (order_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
             } catch (\Throwable $e) {}
-        } catch (\Throwable $e) {
-            error_log("Product::ensureSchema failed: " . $e->getMessage());
-        }
+        });
     }
 
     /**
@@ -311,7 +309,10 @@ class Product {
         }
 
         $sql = "UPDATE products SET " . implode(", ", $setParts) . " WHERE id = :id";
-        return $this->db->query($sql, $params);
+        $res = $this->db->query($sql, $params);
+        \Core\Cache::flushBucket('catalog');
+        \Core\Cache::flushBucket('categories');
+        return $res;
     }
 
     public function create($data) {
@@ -372,7 +373,10 @@ class Product {
 
         $sql = "INSERT INTO products (" . implode(", ", $insertCols) . ") VALUES (" . implode(", ", $placeholders) . ")";
         $this->db->query($sql, $params);
-        return $this->db->lastInsertId();
+        $newId = $this->db->lastInsertId();
+        \Core\Cache::flushBucket('catalog');
+        \Core\Cache::flushBucket('categories');
+        return $newId;
     }
 
     public function find($id) {
@@ -506,7 +510,10 @@ class Product {
         }
 
         $sql = "UPDATE products SET " . implode(", ", $setParts) . " WHERE id = :id";
-        return $this->db->query($sql, $params);
+        $res = $this->db->query($sql, $params);
+        \Core\Cache::flushBucket('catalog');
+        \Core\Cache::flushBucket('categories');
+        return $res;
     }
 
     public function delete($id) {
@@ -546,6 +553,8 @@ class Product {
         // 4. If no references, attempt hard delete. If foreign key constraint is encountered, fallback to softDelete
         try {
             $this->db->query("DELETE FROM products WHERE id = :id", ['id' => $id]);
+            \Core\Cache::flushBucket('catalog');
+            \Core\Cache::flushBucket('categories');
             return 'deleted';
         } catch (\Throwable $e) {
             return $this->softDelete($id, $product);
@@ -576,6 +585,8 @@ class Product {
                 'id'  => $id
             ]
         );
+        \Core\Cache::flushBucket('catalog');
+        \Core\Cache::flushBucket('categories');
 
         return 'archived';
     }
@@ -609,6 +620,8 @@ class Product {
                 'id'  => $id
             ]
         );
+        \Core\Cache::flushBucket('catalog');
+        \Core\Cache::flushBucket('categories');
         return true;
     }
 

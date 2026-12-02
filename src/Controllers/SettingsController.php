@@ -79,6 +79,24 @@ class SettingsController extends Controller {
         exit;
     }
 
+    /**
+     * Clear all server-side application caches (Settings, Categories, Catalog)
+     */
+    public function clearCache() {
+        $cleared = \Core\Cache::flushAll();
+        $base = (strpos($_SERVER['REQUEST_URI'] ?? '', '/sodai-dorkar/public') !== false) ? '/sodai-dorkar/public' : '';
+        $_SESSION['success'] = "ক্যাশ সফলভাবে ক্লিয়ার করা হয়েছে ({$cleared}টি ক্যাশ ফাইল মুছে ফেলা হয়েছে)।";
+
+        if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => true, 'cleared' => $cleared, 'message' => $_SESSION['success']]);
+            exit;
+        }
+
+        header("Location: {$base}/admin/settings?cache_cleared=1");
+        exit;
+    }
+
     public function ecommerce() {
         $settingModel = new Setting();
         $settings = $settingModel->getAll();

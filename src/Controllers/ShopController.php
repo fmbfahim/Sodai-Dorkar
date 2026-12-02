@@ -21,23 +21,111 @@ class ShopController {
         Lang::init();
     }
 
-    public function getCategoryDescendantIds($categoryId) {
+    /**
+     * In-memory descendant traversal (0 SQL queries!)
+     */
+    public function getCategoryDescendantIds($categoryId, ?array $childrenMap = null) {
+        if ($childrenMap === null) {
+            $tree = $this->getCachedCategoryTree();
+            $childrenMap = $tree['childrenMap'];
+        }
+
         $ids = [(int)$categoryId];
         $queue = [(int)$categoryId];
 
         while (!empty($queue)) {
             $curr = array_shift($queue);
-            $stmt = $this->db->query("SELECT id FROM categories WHERE parent_id = ?", [$curr]);
-            $children = $stmt->fetchAll();
-            foreach ($children as $ch) {
-                $chId = (int)$ch['id'];
-                if (!in_array($chId, $ids)) {
-                    $ids[] = $chId;
-                    $queue[] = $chId;
+            if (!empty($childrenMap[$curr])) {
+                foreach ($childrenMap[$curr] as $chId) {
+                    $chId = (int)$chId;
+                    if (!in_array($chId, $ids, true)) {
+                        $ids[] = $chId;
+                        $queue[] = $chId;
+                    }
                 }
             }
         }
         return $ids;
+    }
+
+    /**
+     * Cached Category Tree with recursive in-memory product counts (eliminates 100+ N+1 SQL queries!)
+     */
+    private function getCachedCategoryTree(): array {
+        return \Core\Cache::remember('category_tree_v1', 600, function () {
+            $allCategories = $this->db->query("SELECT categories.* FROM categories ORDER BY categories.name ASC")->fetchAll();
+
+            $catById = [];
+            $childrenMap = [];
+            foreach ($allCategories as $cat) {
+                $catById[$cat['id']] = $cat;
+                $pId = !empty($cat['parent_id']) ? (int)$cat['parent_id'] : 0;
+                if (!isset($childrenMap[$pId])) $childrenMap[$pId] = [];
+                $childrenMap[$pId][] = (int)$cat['id'];
+            }
+
+            // Direct product counts per category (1 single query)
+            $prodCountsByCat = [];
+            $rawCounts = $this->db->query("SELECT category_id, COUNT(*) as cnt FROM products WHERE availability_status IN ('in_stock', 'available') GROUP BY category_id")->fetchAll();
+            foreach ($rawCounts as $rc) {
+                $prodCountsByCat[$rc['category_id']] = (int)$rc['cnt'];
+            }
+
+            // Attach recursive product count and subcategory count purely in memory (0 extra queries!)
+            foreach ($allCategories as &$cat) {
+                $descIds = $this->getCategoryDescendantIds($cat['id'], $childrenMap);
+                $totalProds = 0;
+                foreach ($descIds as $dId) {
+                    $totalProds += $prodCountsByCat[$dId] ?? 0;
+                }
+                $cat['total_product_count'] = $totalProds;
+                $cat['product_count'] = $prodCountsByCat[$cat['id']] ?? 0;
+                $cat['sub_count'] = isset($childrenMap[$cat['id']]) ? count($childrenMap[$cat['id']]) : 0;
+                $catById[$cat['id']]['total_product_count'] = $totalProds;
+                $catById[$cat['id']]['product_count'] = $cat['product_count'];
+                $catById[$cat['id']]['sub_count'] = $cat['sub_count'];
+            }
+            unset($cat);
+
+            // Determine main categories (top-level or children of single root)
+            $rootIds = $childrenMap[0] ?? [];
+            if (count($rootIds) === 1 && isset($childrenMap[$rootIds[0]])) {
+                $mainCatIds = $childrenMap[$rootIds[0]];
+            } else {
+                $mainCatIds = $rootIds;
+            }
+
+            $mainCategories = [];
+            foreach ($mainCatIds as $mId) {
+                if (isset($catById[$mId])) {
+                    $mainCategories[] = $catById[$mId];
+                }
+            }
+
+            // Sort main categories: feature 'রান্নাবান্না'/'খাদ্য ও মুদি' first, followed by categories with children/products
+            usort($mainCategories, function($a, $b) use ($childrenMap) {
+                $aIsCooking = (mb_strpos($a['name'], 'রান্না') !== false || mb_strpos($a['name'], 'খাদ্য') !== false);
+                $bIsCooking = (mb_strpos($b['name'], 'রান্না') !== false || mb_strpos($b['name'], 'খাদ্য') !== false);
+                if ($aIsCooking && !$bIsCooking) return -1;
+                if (!$aIsCooking && $bIsCooking) return 1;
+                $aHasChildren = !empty($childrenMap[$a['id']]) ? 1 : 0;
+                $bHasChildren = !empty($childrenMap[$b['id']]) ? 1 : 0;
+                if ($aHasChildren !== $bHasChildren) return $bHasChildren - $aHasChildren;
+                return strcmp($a['name'], $b['name']);
+            });
+
+            $categoriesWithProducts = array_values(array_filter($allCategories, function ($c) {
+                return ($c['product_count'] ?? 0) > 0;
+            }));
+
+            return [
+                'allCategories' => $allCategories,
+                'catById' => $catById,
+                'childrenMap' => $childrenMap,
+                'mainCategories' => $mainCategories,
+                'categoriesWithProducts' => $categoriesWithProducts,
+            ];
+        }, 'categories');
     }
 
     public function index() {
@@ -46,74 +134,23 @@ class ShopController {
         $subId = $_GET['sub'] ?? null;
         $search = $_GET['search'] ?? '';
         $isDeals = isset($_GET['deals']) && $_GET['deals'] == '1';
+        $page = max(1, (int)($_GET['page'] ?? 1));
+        $perPage = 24;
+        $isPartialCards = isset($_GET['partial_cards']) && $_GET['partial_cards'] == '1';
 
-        // Fetch all categories first
-        $allCategories = $this->db->query("SELECT categories.* FROM categories ORDER BY categories.name ASC")->fetchAll();
+        // Load cached category tree (0 SQL queries on cache hit!)
+        $catTree = $this->getCachedCategoryTree();
+        $allCategories = $catTree['allCategories'];
+        $catById = $catTree['catById'];
+        $childrenMap = $catTree['childrenMap'];
+        $mainCategories = $catTree['mainCategories'];
+        $categories = $catTree['categoriesWithProducts'];
 
-        $catById = [];
-        $childrenMap = [];
-        foreach ($allCategories as $cat) {
-            $catById[$cat['id']] = $cat;
-            $pId = !empty($cat['parent_id']) ? (int)$cat['parent_id'] : 0;
-            if (!isset($childrenMap[$pId])) $childrenMap[$pId] = [];
-            $childrenMap[$pId][] = (int)$cat['id'];
-        }
-
-        // Direct product counts per category
-        $prodCountsByCat = [];
-        $rawCounts = $this->db->query("SELECT category_id, COUNT(*) as cnt FROM products WHERE availability_status IN ('in_stock', 'available') GROUP BY category_id")->fetchAll();
-        foreach ($rawCounts as $rc) {
-            $prodCountsByCat[$rc['category_id']] = (int)$rc['cnt'];
-        }
-
-        // Attach recursive product count and subcategory count to all categories
-        foreach ($allCategories as &$cat) {
-            $descIds = $this->getCategoryDescendantIds($cat['id']);
-            $totalProds = 0;
-            foreach ($descIds as $dId) {
-                $totalProds += $prodCountsByCat[$dId] ?? 0;
-            }
-            $cat['total_product_count'] = $totalProds;
-            $cat['sub_count'] = isset($childrenMap[$cat['id']]) ? count($childrenMap[$cat['id']]) : 0;
-            $catById[$cat['id']]['total_product_count'] = $totalProds;
-            $catById[$cat['id']]['sub_count'] = $cat['sub_count'];
-        }
-        unset($cat);
-
-        // Smart Category Drill-Down:
-        // If a subId is provided AND that subId has subcategories of its own (e.g. user clicked "রান্নার উপাদান ও মুদি"),
-        // promote it to the active category so its subcategories are displayed in the SUBCATEGORY FILTER PILLS BAR!
+        // Smart Category Drill-Down
         if ($subId && isset($catById[$subId]) && !empty($childrenMap[$subId])) {
             $categoryId = $subId;
             $subId = null;
         }
-
-        // Determine main categories (top-level or children of single root)
-        $rootIds = $childrenMap[0] ?? [];
-        if (count($rootIds) === 1 && isset($childrenMap[$rootIds[0]])) {
-            $mainCatIds = $childrenMap[$rootIds[0]];
-        } else {
-            $mainCatIds = $rootIds;
-        }
-
-        $mainCategories = [];
-        foreach ($mainCatIds as $mId) {
-            if (isset($catById[$mId])) {
-                $mainCategories[] = $catById[$mId];
-            }
-        }
-
-        // Sort main categories: feature 'রান্নাবান্না'/'খাদ্য ও মুদি' first, followed by categories with children/products
-        usort($mainCategories, function($a, $b) use ($childrenMap) {
-            $aIsCooking = (mb_strpos($a['name'], 'রান্না') !== false || mb_strpos($a['name'], 'খাদ্য') !== false);
-            $bIsCooking = (mb_strpos($b['name'], 'রান্না') !== false || mb_strpos($b['name'], 'খাদ্য') !== false);
-            if ($aIsCooking && !$bIsCooking) return -1;
-            if (!$aIsCooking && $bIsCooking) return 1;
-            $aHasChildren = !empty($childrenMap[$a['id']]) ? 1 : 0;
-            $bHasChildren = !empty($childrenMap[$b['id']]) ? 1 : 0;
-            if ($aHasChildren !== $bHasChildren) return $bHasChildren - $aHasChildren;
-            return strcmp($a['name'], $b['name']);
-        });
 
         // Determine if any filter is active
         $isFiltered = !empty($categoryId) || !empty($subId) || (isset($_GET['search']) && trim($_GET['search']) !== '') || $isDeals;
@@ -183,73 +220,88 @@ class ShopController {
             $bannerTitle = (Lang::locale() === 'bn') ? 'সবচেয়ে জনপ্রিয় পণ্যসমূহ' : 'Most Popular Products';
         }
 
-        // Build product query with sales volume calculation
-        $sql = "SELECT products.*, categories.name as category_name,
-                       COALESCE((SELECT SUM(oi.quantity) FROM order_items oi WHERE oi.product_id = products.id), 0) AS total_sold
-                FROM products 
-                LEFT JOIN categories ON products.category_id = categories.id
-                WHERE products.availability_status IN ('in_stock', 'available')";
-        $params = [];
+        // Fetch products using single aggregated JOIN + File Cache (0 SQL queries on cache hit!)
+        $fetchProducts = function () use ($targetCatId, $childrenMap, $search, $isDeals) {
+            $sql = "SELECT products.*, categories.name as category_name,
+                           COALESCE(oi_agg.total_sold, 0) AS total_sold
+                    FROM products
+                    LEFT JOIN categories ON products.category_id = categories.id
+                    LEFT JOIN (
+                        SELECT product_id, SUM(quantity) AS total_sold
+                        FROM order_items
+                        GROUP BY product_id
+                    ) oi_agg ON oi_agg.product_id = products.id
+                    WHERE products.availability_status IN ('in_stock', 'available')";
+            $params = [];
 
-        if ($targetCatId) {
-            $catIds = $this->getCategoryDescendantIds($targetCatId);
-            if (!empty($catIds)) {
-                $inPlaceholders = [];
-                foreach ($catIds as $idx => $cId) {
-                    $pKey = "cat_id_" . $idx;
-                    $inPlaceholders[] = ":" . $pKey;
-                    $params[$pKey] = $cId;
+            if ($targetCatId) {
+                $catIds = $this->getCategoryDescendantIds($targetCatId, $childrenMap);
+                if (!empty($catIds)) {
+                    $inPlaceholders = [];
+                    foreach ($catIds as $idx => $cId) {
+                        $pKey = "cat_id_" . $idx;
+                        $inPlaceholders[] = ":" . $pKey;
+                        $params[$pKey] = $cId;
+                    }
+                    $sql .= " AND products.category_id IN (" . implode(',', $inPlaceholders) . ")";
                 }
-                $sql .= " AND products.category_id IN (" . implode(',', $inPlaceholders) . ")";
             }
-        }
 
-        if ($search) {
-            $terms = self::expandSearchTerms($search);
-            $searchClauses = [];
-            foreach ($terms as $idx => $t) {
-                $k = 's_' . $idx;
-                $searchClauses[] = "(products.name LIKE :{$k} OR products.sku LIKE :{$k} OR products.description LIKE :{$k} OR products.tags LIKE :{$k})";
-                $params[$k] = "%{$t}%";
+            if ($search) {
+                $terms = self::expandSearchTerms($search);
+                $searchClauses = [];
+                foreach ($terms as $idx => $t) {
+                    $k = 's_' . $idx;
+                    $searchClauses[] = "(products.name LIKE :{$k} OR products.sku LIKE :{$k} OR products.description LIKE :{$k} OR products.tags LIKE :{$k})";
+                    $params[$k] = "%{$t}%";
+                }
+                $sql .= " AND (" . implode(' OR ', $searchClauses) . ")";
             }
-            $sql .= " AND (" . implode(' OR ', $searchClauses) . ")";
+
+            if ($isDeals) {
+                $sql .= " AND products.regular_price IS NOT NULL AND products.regular_price > products.sell_price";
+            }
+
+            $sql .= " ORDER BY products.demand_percentage DESC, total_sold DESC, (CASE WHEN products.regular_price > products.sell_price THEN 1 ELSE 0 END) DESC, products.created_at DESC";
+            $stmt = $this->db->query($sql, $params);
+            return $stmt->fetchAll();
+        };
+
+        if (trim($search) === '') {
+            $cacheKey = 'home_products_cat_' . (int)$targetCatId . '_deals_' . ($isDeals ? '1' : '0');
+            $allProducts = \Core\Cache::remember($cacheKey, 300, $fetchProducts, 'catalog');
+        } else {
+            $allProducts = $fetchProducts();
         }
 
-        if ($isDeals) {
-            $sql .= " AND products.regular_price IS NOT NULL AND products.regular_price > products.sell_price";
-        }
+        $totalProducts = count($allProducts);
+        $topPopularProduct = !empty($allProducts) ? $allProducts[0] : null;
 
-        // Sorting: Most popular products on top!
-        // 1. Demand percentage (0-100)
-        // 2. Real sales volume (total_sold)
-        // 3. Discount priority (deals first)
-        // 4. Recency (created_at DESC)
-        $sql .= " ORDER BY products.demand_percentage DESC, total_sold DESC, (CASE WHEN products.regular_price > products.sell_price THEN 1 ELSE 0 END) DESC, products.created_at DESC";
-        $stmt = $this->db->query($sql, $params);
-        $products = $stmt->fetchAll();
-        $topPopularProduct = !empty($products) ? $products[0] : null;
+        // Derive special deals directly from cached products (0 extra SQL queries!)
+        $dealProducts = array_values(array_filter($allProducts, function ($p) {
+            return \Models\Product::hasDiscount($p) || !empty($p['special_badge']) || intval($p['demand_percentage'] ?? 0) >= 30;
+        }));
+        $dealProducts = array_slice(!empty($dealProducts) ? $dealProducts : $allProducts, 0, 10);
 
-        // Fetch categories with available products for filter tabs
-        $stmtCat = $this->db->query("SELECT categories.*, COUNT(products.id) as product_count 
-                                      FROM categories 
-                                      LEFT JOIN products ON categories.id = products.category_id AND products.availability_status IN ('in_stock', 'available')
-                                      GROUP BY categories.id 
-                                      HAVING product_count > 0
-                                      ORDER BY categories.name ASC");
-        $categories = $stmtCat->fetchAll();
+        // Paginate DOM output so mobile loads 24 products (~180KB) instead of 174+ (~1.3MB) at once!
+        $offset = ($page - 1) * $perPage;
+        $products = array_slice($allProducts, $offset, $perPage);
+        $hasMoreProducts = ($offset + count($products)) < $totalProducts;
+        $remainingProducts = max(0, $totalProducts - ($offset + count($products)));
 
-        // Fetch special deals for "Deal of the Day" showcase
-        $dealsStmt = $this->db->query("SELECT products.*, categories.name as category_name 
-                                       FROM products 
-                                       LEFT JOIN categories ON products.category_id = categories.id
-                                       WHERE products.availability_status IN ('in_stock', 'available') 
-                                         AND products.regular_price IS NOT NULL 
-                                         AND products.regular_price > products.sell_price
-                                       ORDER BY (products.regular_price - products.sell_price) DESC 
-                                       LIMIT 10");
-        $dealProducts = $dealsStmt->fetchAll();
-        if (empty($dealProducts)) {
-            $dealProducts = array_slice($products, 0, 6);
+        // Fast AJAX Load-More response (returns only the next batch of product cards!)
+        if ($isPartialCards) {
+            return View::render('shop/index', [
+                'products' => $products,
+                'totalProducts' => $totalProducts,
+                'currentPage' => $page,
+                'perPage' => $perPage,
+                'hasMoreProducts' => $hasMoreProducts,
+                'remainingProducts' => $remainingProducts,
+                'isPartialCards' => true,
+                'isFiltered' => $isFiltered,
+                'offset' => $offset,
+            ]);
         }
 
         // Subcategory list subtitle for the hero banner
@@ -257,7 +309,7 @@ class ShopController {
             $subNames = array_map(function($s) { return $s['name']; }, $subCategories);
             $bannerSubtitle = implode(', ', array_slice($subNames, 0, 7));
         } elseif (!empty($search)) {
-            $bannerSubtitle = (Lang::locale() === 'bn') ? count($products) . ' টি পণ্য পাওয়া গেছে' : count($products) . ' items found';
+            $bannerSubtitle = (Lang::locale() === 'bn') ? $totalProducts . ' টি পণ্য পাওয়া গেছে' : $totalProducts . ' items found';
         } elseif ($isDeals) {
             $bannerSubtitle = (Lang::locale() === 'bn') ? 'সেরা ছাড়ে আকর্ষণীয় নিত্যপ্রয়োজনীয় পণ্য' : 'Top discounted daily essentials';
         } else {
@@ -271,6 +323,11 @@ class ShopController {
 
         return View::render('shop/index', [
             'products' => $products,
+            'totalProducts' => $totalProducts,
+            'currentPage' => $page,
+            'perPage' => $perPage,
+            'hasMoreProducts' => $hasMoreProducts,
+            'remainingProducts' => $remainingProducts,
             'topPopularProduct' => $topPopularProduct,
             'isFiltered' => $isFiltered,
             'bannerTitle' => $bannerTitle,
@@ -303,49 +360,12 @@ class ShopController {
         $inStockOnly = isset($_GET['in_stock']) ? ($_GET['in_stock'] == '1') : true;
         $isDeals = isset($_GET['deals']) && $_GET['deals'] == '1';
 
-        // Fetch all categories for relationships & header
-        $allCategories = $this->db->query("SELECT * FROM categories ORDER BY name ASC")->fetchAll();
-        $catById = [];
-        $childrenMap = [];
-        foreach ($allCategories as $c) {
-            $catById[$c['id']] = $c;
-            $pId = !empty($c['parent_id']) ? (int)$c['parent_id'] : 0;
-            if (!isset($childrenMap[$pId])) $childrenMap[$pId] = [];
-            $childrenMap[$pId][] = (int)$c['id'];
-        }
-
-        // Direct product counts per category
-        $prodCountsByCat = [];
-        $rawCounts = $this->db->query("SELECT category_id, COUNT(*) as cnt FROM products WHERE availability_status IN ('in_stock', 'available') GROUP BY category_id")->fetchAll();
-        foreach ($rawCounts as $rc) {
-            $prodCountsByCat[$rc['category_id']] = (int)$rc['cnt'];
-        }
-
-        // Attach counts
-        foreach ($allCategories as &$c) {
-            $descIds = $this->getCategoryDescendantIds($c['id']);
-            $tot = 0;
-            foreach ($descIds as $d) {
-                $tot += $prodCountsByCat[$d] ?? 0;
-            }
-            $c['total_product_count'] = $tot;
-            $c['sub_count'] = isset($childrenMap[$c['id']]) ? count($childrenMap[$c['id']]) : 0;
-            $catById[$c['id']]['total_product_count'] = $tot;
-            $catById[$c['id']]['sub_count'] = $c['sub_count'];
-        }
-        unset($c);
-
-        // Determine main categories
-        $rootIds = $childrenMap[0] ?? [];
-        if (count($rootIds) === 1 && isset($childrenMap[$rootIds[0]])) {
-            $mainCatIds = $childrenMap[$rootIds[0]];
-        } else {
-            $mainCatIds = $rootIds;
-        }
-        $mainCategories = [];
-        foreach ($mainCatIds as $mId) {
-            if (isset($catById[$mId])) $mainCategories[] = $catById[$mId];
-        }
+        // Load cached category tree (0 SQL queries on cache hit!)
+        $catTree = $this->getCachedCategoryTree();
+        $allCategories = $catTree['allCategories'];
+        $catById = $catTree['catById'];
+        $childrenMap = $catTree['childrenMap'];
+        $mainCategories = $catTree['mainCategories'];
 
         // If no catId given, render the complete All Categories directory page!
         if (!$catId || !isset($catById[$catId])) {
@@ -528,69 +548,39 @@ class ShopController {
         $inStockOnly = isset($_GET['in_stock']) ? ($_GET['in_stock'] == '1') : false;
         $isDeals = isset($_GET['deals']) && $_GET['deals'] == '1';
 
-        // Fetch all categories for filter sidebar & header
-        $allCategories = $this->db->query("SELECT * FROM categories ORDER BY name ASC")->fetchAll();
-        $catById = [];
-        $childrenMap = [];
-        foreach ($allCategories as $c) {
-            $catById[$c['id']] = $c;
-            $pId = !empty($c['parent_id']) ? (int)$c['parent_id'] : 0;
-            if (!isset($childrenMap[$pId])) $childrenMap[$pId] = [];
-            $childrenMap[$pId][] = (int)$c['id'];
-        }
-
-        // Direct product counts per category
-        $prodCountsByCat = [];
-        $rawCounts = $this->db->query("SELECT category_id, COUNT(*) as cnt FROM products WHERE availability_status IN ('in_stock', 'available') GROUP BY category_id")->fetchAll();
-        foreach ($rawCounts as $rc) {
-            $prodCountsByCat[$rc['category_id']] = (int)$rc['cnt'];
-        }
-
-        // Attach counts
-        foreach ($allCategories as &$c) {
-            $descIds = $this->getCategoryDescendantIds($c['id']);
-            $tot = 0;
-            foreach ($descIds as $d) {
-                $tot += $prodCountsByCat[$d] ?? 0;
-            }
-            $c['total_product_count'] = $tot;
-            $c['sub_count'] = isset($childrenMap[$c['id']]) ? count($childrenMap[$c['id']]) : 0;
-            $catById[$c['id']]['total_product_count'] = $tot;
-            $catById[$c['id']]['sub_count'] = $c['sub_count'];
-        }
-        unset($c);
-
-        // Determine main categories
-        $rootIds = $childrenMap[0] ?? [];
-        if (count($rootIds) === 1 && isset($childrenMap[$rootIds[0]])) {
-            $mainCatIds = $childrenMap[$rootIds[0]];
-        } else {
-            $mainCatIds = $rootIds;
-        }
-        $mainCategories = [];
-        foreach ($mainCatIds as $mId) {
-            if (isset($catById[$mId])) $mainCategories[] = $catById[$mId];
-        }
+        // Load cached category tree (0 SQL queries on cache hit!)
+        $catTree = $this->getCachedCategoryTree();
+        $allCategories = $catTree['allCategories'];
+        $catById = $catTree['catById'];
+        $childrenMap = $catTree['childrenMap'];
+        $mainCategories = $catTree['mainCategories'];
 
         $currentCategory = ($catId && isset($catById[$catId])) ? $catById[$catId] : null;
         $filterCatIds = [];
         if ($currentCategory) {
             $targetId = ($subId && isset($catById[$subId])) ? $subId : $currentCategory['id'];
-            $filterCatIds = $this->getCategoryDescendantIds($targetId);
+            $filterCatIds = $this->getCategoryDescendantIds($targetId, $childrenMap);
         }
 
-        // Fetch brands
-        $brands = $this->db->query("SELECT b.id, b.name, COUNT(p.id) as prod_count 
-            FROM brands b 
-            JOIN products p ON p.brand_id = b.id 
-            WHERE p.availability_status IN ('in_stock', 'available')
-            GROUP BY b.id, b.name 
-            ORDER BY b.name ASC")->fetchAll();
+        // Cached brands & price bounds (0 SQL queries on cache hit!)
+        $shopMeta = \Core\Cache::remember('shop_filters_meta_v1', 300, function () {
+            $brands = $this->db->query("SELECT b.id, b.name, COUNT(p.id) as prod_count 
+                FROM brands b 
+                JOIN products p ON p.brand_id = b.id 
+                WHERE p.availability_status IN ('in_stock', 'available')
+                GROUP BY b.id, b.name 
+                ORDER BY b.name ASC")->fetchAll();
+            $priceRow = $this->db->query("SELECT MIN(sell_price) as min_p, MAX(sell_price) as max_p FROM products WHERE availability_status IN ('in_stock', 'available')")->fetch();
+            return [
+                'brands' => $brands,
+                'min_p'  => ($priceRow && $priceRow['min_p'] !== null) ? (float)$priceRow['min_p'] : 0,
+                'max_p'  => ($priceRow && $priceRow['max_p'] !== null) ? (float)$priceRow['max_p'] : 1000,
+            ];
+        }, 'catalog');
 
-        // Price bounds
-        $priceRow = $this->db->query("SELECT MIN(sell_price) as min_p, MAX(sell_price) as max_p FROM products WHERE availability_status IN ('in_stock', 'available')")->fetch();
-        $minPriceBound = ($priceRow && $priceRow['min_p'] !== null) ? (float)$priceRow['min_p'] : 0;
-        $maxPriceBound = ($priceRow && $priceRow['max_p'] !== null) ? (float)$priceRow['max_p'] : 1000;
+        $brands = $shopMeta['brands'];
+        $minPriceBound = $shopMeta['min_p'];
+        $maxPriceBound = $shopMeta['max_p'];
 
         // Query products
         $sql = "SELECT products.*, categories.name as category_name, brands.name as brand_name 
@@ -1783,6 +1773,9 @@ class ShopController {
     public function cartData() {
         header('Content-Type: application/json');
         $cart = $_SESSION['cart'] ?? [];
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
         $cartCount = 0;
         $cartTotal = 0;
         foreach ($cart as $item) {
@@ -1800,25 +1793,35 @@ class ShopController {
 
     public function getZones() {
         header('Content-Type: application/json');
-        $areaId = $_GET['area_id'] ?? null;
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        $areaId = (int)($_GET['area_id'] ?? 0);
         if (!$areaId) {
             echo json_encode([]);
             exit;
         }
-        $stmt = $this->db->query("SELECT id, name FROM zones WHERE area_id = ? ORDER BY name ASC", [$areaId]);
-        echo json_encode($stmt->fetchAll());
+        $zones = \Core\Cache::remember('zones_area_' . $areaId, 600, function () use ($areaId) {
+            return $this->db->query("SELECT id, name FROM zones WHERE area_id = ? ORDER BY name ASC", [$areaId])->fetchAll();
+        }, 'catalog');
+        echo json_encode($zones);
         exit;
     }
 
     public function getPoints() {
         header('Content-Type: application/json');
-        $zoneId = $_GET['zone_id'] ?? null;
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        $zoneId = (int)($_GET['zone_id'] ?? 0);
         if (!$zoneId) {
             echo json_encode([]);
             exit;
         }
-        $stmt = $this->db->query("SELECT id, name FROM points WHERE zone_id = ? ORDER BY name ASC", [$zoneId]);
-        echo json_encode($stmt->fetchAll());
+        $points = \Core\Cache::remember('points_zone_' . $zoneId, 600, function () use ($zoneId) {
+            return $this->db->query("SELECT id, name FROM points WHERE zone_id = ? ORDER BY name ASC", [$zoneId])->fetchAll();
+        }, 'catalog');
+        echo json_encode($points);
         exit;
     }
 
@@ -1876,6 +1879,9 @@ class ShopController {
 
     public function apiSearch() {
         header('Content-Type: application/json');
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
         $q = trim($_GET['q'] ?? '');
         if (mb_strlen($q) < 1) {
             echo json_encode(['results' => []]);

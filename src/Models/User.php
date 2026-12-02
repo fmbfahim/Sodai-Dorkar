@@ -18,7 +18,7 @@ class User {
         if (self::$schemaChecked) return;
         self::$schemaChecked = true;
 
-        try {
+        \Core\Cache::runSchemaOnce('users_schema_v1', function () {
             $cols = $this->db->query("SHOW COLUMNS FROM users")->fetchAll();
             $colNames = array_column($cols, 'Field');
 
@@ -47,9 +47,7 @@ class User {
 
             // Set Super Admin permissions if missing
             $this->db->query("UPDATE users SET permissions = '[\"*\"]' WHERE role = 'admin' AND (permissions IS NULL OR permissions = '' OR permissions = '[]')");
-        } catch (\Throwable $e) {
-            error_log("User::ensureSchema error: " . $e->getMessage());
-        }
+        });
     }
 
     public static function getRoles() {

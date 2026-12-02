@@ -18,12 +18,17 @@ class Tracker {
     }
 
     /**
-     * Auto-create visitor tracking tables if they do not exist
+     * Auto-create visitor tracking tables if they do not exist (Cached flag so DDL never runs per-request)
      */
     public static function ensureSchema() {
         static $checked = false;
         if ($checked) return;
         $checked = true;
+
+        $flagFile = dirname(__DIR__, 2) . '/storage/cache/tracker_schema_ok.flag';
+        if (file_exists($flagFile)) {
+            return;
+        }
 
         try {
             if (self::$db === null) {
@@ -70,6 +75,10 @@ class Tracker {
                 INDEX idx_action (action_type),
                 INDEX idx_created (created_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+            $flagDir = dirname($flagFile);
+            if (!is_dir($flagDir)) @mkdir($flagDir, 0755, true);
+            @file_put_contents($flagFile, (string)time());
         } catch (\Throwable $e) {
             error_log("Tracker::ensureSchema error: " . $e->getMessage());
         }
@@ -145,22 +154,53 @@ class Tracker {
     }
 
     /**
-     * Automatically track public page views
+     * Automatically track public page views (Throttled + Skips API/AJAX/Bots to protect MySQL under high traffic!)
      */
     public static function trackPageView($pageUrl = null, $customTitle = null) {
+        // Only track real GET page navigations (never POST, AJAX, API polls, or partial card loads)
+        if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+            return;
+        }
+        if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+            return;
+        }
+        if (isset($_GET['partial_cards'])) {
+            return;
+        }
+
+        $url = $pageUrl ?: ($_SERVER['REQUEST_URI'] ?? '/');
+
+        // Skip static assets, admin, delivery, API, cart data, and cron endpoints
+        if (preg_match('/\.(css|js|jpg|jpeg|png|gif|webp|svg|ico|woff|woff2|ttf|map|json|xml|txt)$/i', $url)) {
+            return;
+        }
+        if (preg_match('#/(admin|delivery|agent|api|cart/data|cron|sw\.js|manifest\.json)#i', $url)) {
+            return;
+        }
+
+        // Skip bots, crawlers, and uptime monitors so they never flood MySQL
+        $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+        if ($ua === '' || preg_match('/(bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegrambot|curl|wget|python|postman|monitor|pingdom|uptimerobot|headless)/i', $ua)) {
+            return;
+        }
+
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
-        $url = $pageUrl ?: ($_SERVER['REQUEST_URI'] ?? '/');
-        
-        // Skip tracking for static assets or admin paths
-        if (preg_match('/\.(css|js|jpg|jpeg|png|gif|svg|ico|woff|woff2|ttf|map)$/i', $url)) {
+        // Per-session throttle: avoid writing to MySQL more than once every 30 seconds for the same URL
+        $nowTs = time();
+        $cleanPath = substr($url, 0, 255);
+        $lastTs = (int)($_SESSION['_trk_last_ts'] ?? 0);
+        $lastUrl = (string)($_SESSION['_trk_last_url'] ?? '');
+        if ($lastUrl === $cleanPath && ($nowTs - $lastTs) < 30) {
             return;
         }
-        if (strpos($url, '/admin') !== false || strpos($url, '/delivery') !== false) {
+        if (($nowTs - $lastTs) < 5) {
             return;
         }
+        $_SESSION['_trk_last_ts'] = $nowTs;
+        $_SESSION['_trk_last_url'] = $cleanPath;
 
         try {
             $db = self::getDb();
@@ -168,7 +208,7 @@ class Tracker {
             if (empty($sessionId)) return;
 
             $ip = self::getClientIp();
-            $agentInfo = self::parseUserAgent();
+            $agentInfo = self::parseUserAgent($ua);
             $referrer = $_SERVER['HTTP_REFERER'] ?? null;
             $now = date('Y-m-d H:i:s');
 
@@ -182,17 +222,10 @@ class Tracker {
                 $cartTotal += ($qty * floatval($item['price'] ?? 0));
             }
 
-            // Customer info
-            $customerId = $_SESSION['customer_id'] ?? null;
-            $customerName = null;
-            $customerPhone = null;
-            if ($customerId) {
-                $c = $db->query("SELECT name, phone FROM customers WHERE id = ?", [$customerId])->fetch();
-                if ($c) {
-                    $customerName = $c['name'];
-                    $customerPhone = $c['phone'];
-                }
-            }
+            // Read customer info straight from session (0 extra SQL query!)
+            $customerId    = $_SESSION['customer_id'] ?? null;
+            $customerName  = $_SESSION['customer_name'] ?? null;
+            $customerPhone = $_SESSION['customer_phone'] ?? null;
 
             // Clean title/description
             $description = $customTitle;
@@ -211,7 +244,7 @@ class Tracker {
             }
 
             // Upsert visitor_sessions
-            $stmt = $db->query("SELECT id, page_views FROM visitor_sessions WHERE session_id = ? LIMIT 1", [$sessionId]);
+            $stmt = $db->query("SELECT id FROM visitor_sessions WHERE session_id = ? LIMIT 1", [$sessionId]);
             $existing = $stmt->fetch();
 
             if ($existing) {
@@ -231,7 +264,7 @@ class Tracker {
                     $customerId,
                     $customerName,
                     $customerPhone,
-                    substr($url, 0, 255),
+                    $cleanPath,
                     $cartCount,
                     $cartTotal,
                     $now,
@@ -251,8 +284,8 @@ class Tracker {
                     $customerId,
                     $customerName,
                     $customerPhone,
-                    substr($url, 0, 255),
-                    substr($url, 0, 255),
+                    $cleanPath,
+                    $cleanPath,
                     $referrer ? substr($referrer, 0, 255) : null,
                     $cartCount,
                     $cartTotal,
@@ -268,11 +301,17 @@ class Tracker {
                 $sessionId,
                 $ip,
                 $description,
-                substr($url, 0, 255),
+                $cleanPath,
                 $now
             ]);
 
-        } catch (\Exception $e) {
+            // Probabilistic log pruning (~1% of tracked visits) to prevent unbounded table bloat
+            if (mt_rand(1, 100) === 1) {
+                $cutoff = date('Y-m-d H:i:s', $nowTs - (14 * 86400));
+                @$db->query("DELETE FROM visitor_activities WHERE created_at < ? LIMIT 500", [$cutoff]);
+            }
+
+        } catch (\Throwable $e) {
             // Fail silently so customer browsing is never interrupted
         }
     }
