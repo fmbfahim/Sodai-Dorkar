@@ -25,6 +25,12 @@ class Router {
         $method = $_SERVER['REQUEST_METHOD'];
         $callback = $this->routes[$method][$path] ?? false;
 
+        // Dynamic Landing Page Slug Route: GET /lp/{slug}
+        if ($callback === false && $method === 'GET' && preg_match('#^/lp/([a-zA-Z0-9_-]+)$#', $path, $lpMatch)) {
+            $_GET['slug'] = $lpMatch[1];
+            $callback = 'LandingPageController@show';
+        }
+
         // Apply global middleware (CSRF for web forms, excluding public /api/ endpoints)
         if ($method === 'POST') {
             $isApiRoute = (strpos($path, '/api/') === 0);

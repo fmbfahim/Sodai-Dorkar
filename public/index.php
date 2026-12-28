@@ -502,4 +502,24 @@ $router->get('/admin/payroll/payslip', 'PayrollController@payslip');
 $router->post('/admin/payroll/mark-paid', 'PayrollController@markPaid');
 $router->post('/admin/payroll/delete', 'PayrollController@destroy');
 
+// Landing Page Builder & Facebook Ads Funnel Routes
+$router->get('/admin/landing-pages', 'LandingPageController@adminIndex');
+$router->get('/admin/landing-pages/create', 'LandingPageController@adminCreate');
+$router->post('/admin/landing-pages/store', 'LandingPageController@adminStore');
+$router->get('/admin/landing-pages/edit', 'LandingPageController@adminEdit');
+$router->post('/admin/landing-pages/update', 'LandingPageController@adminUpdate');
+$router->post('/admin/landing-pages/delete', 'LandingPageController@adminDelete');
+$router->post('/admin/landing-pages/duplicate', 'LandingPageController@adminDuplicate');
+$router->post('/admin/landing-pages/toggle', 'LandingPageController@adminToggleStatus');
+$router->post('/admin/landing-pages/create-demo', 'LandingPageController@adminCreateDemo');
+$router->get('/admin/landing-pages/product-variants', 'LandingPageController@adminProductVariantsApi');
+$router->get('/admin/landing-pages/pixel-logs', 'LandingPageController@adminPixelLogs');
+$router->post('/admin/landing-pages/pixel-test', 'LandingPageController@adminSendTestPixel');
+$router->post('/admin/landing-pages/pixel-clear', 'LandingPageController@adminClearPixelLogs');
+
+// Public Landing Page Funnel Routes (/lp/{slug} handled dynamically in Router.php)
+$router->post('/lp/place-order', 'LandingPageController@placeOrder');
+$router->get('/lp/thank-you', 'LandingPageController@thankYou');
+$router->post('/api/lp/pixel-track', 'LandingPageController@apiTrackPixel');
+
 $router->resolve();

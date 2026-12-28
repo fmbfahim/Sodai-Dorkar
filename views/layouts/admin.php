@@ -481,6 +481,24 @@ $navItemClass = function($path, $exact = false, $isSub = false) use ($isMenuActi
                             </a>
                         </li>
                         <li>
+                            <a href="<?= $base ?>/admin/landing-pages" class="<?= $navItemClass('/admin/landing-pages', true) ?> justify-between">
+                                <div class="flex items-center">
+                                    <ion-icon name="rocket-outline" class="text-lg mr-3 text-emerald-600 group-hover:text-emerald-700"></ion-icon>
+                                    <span class="font-bold text-secondary-900">ল্যান্ডিং পেজ বিল্ডার</span>
+                                </div>
+                                <span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">FB Ads</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="<?= $base ?>/admin/landing-pages/pixel-logs" class="<?= $navItemClass('/admin/landing-pages/pixel-logs', true, true) ?> justify-between">
+                                <div class="flex items-center">
+                                    <ion-icon name="pulse-outline" class="text-base mr-3 text-indigo-600 group-hover:text-indigo-700"></ion-icon>
+                                    <span class="font-medium">পিক্সেল ট্র্যাকিং মনিটর</span>
+                                </div>
+                                <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" title="Live Pixel Logs"></span>
+                            </a>
+                        </li>
+                        <li>
                             <a href="<?= $base ?>/admin/marketing" class="<?= $navItemClass('/admin/marketing', false) ?> justify-between">
                                 <div class="flex items-center">
                                     <ion-icon name="logo-facebook" class="text-lg mr-3 text-blue-600 group-hover:text-blue-700"></ion-icon>

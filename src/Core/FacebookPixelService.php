@@ -207,24 +207,25 @@ HTML;
     /**
      * Alias for sendCapiEvent
      */
-    public static function sendServerEvent(string $eventName, array $customData = [], array $userData = [], ?string $eventId = null, ?string $customUrl = null): array
+    public static function sendServerEvent(string $eventName, array $customData = [], array $userData = [], ?string $eventId = null, ?string $customUrl = null, ?string $overridePixelId = null): array
     {
-        return self::sendCapiEvent($eventName, $customData, $userData, $eventId, $customUrl);
+        return self::sendCapiEvent($eventName, $customData, $userData, $eventId, $customUrl, $overridePixelId);
     }
 
     /**
      * Send server-side event via Meta Conversions API (CAPI)
      *
-     * @param string $eventName Standard event name (Purchase, AddToCart, ViewContent, InitiateCheckout, Lead)
+     * @param string $eventName Standard or custom event name (Purchase, AddToCart, ViewContent, InitiateCheckout, Lead, ScrollDepth, TimeOnPage, CartUpdated)
      * @param array $customData e.g. ['value' => 500, 'currency' => 'BDT', 'order_id' => 12]
      * @param array $userData e.g. ['phone' => '017...', 'name' => 'John', 'email' => '...']
      * @param string|null $eventId Optional deduplication ID matching browser pixel eventID
      * @param string|null $customUrl Optional URL where event occurred
+     * @param string|null $overridePixelId Optional per-landing-page Pixel ID override
      * @return array Result of cURL execution
      */
-    public static function sendCapiEvent(string $eventName, array $customData = [], array $userData = [], ?string $eventId = null, ?string $customUrl = null): array
+    public static function sendCapiEvent(string $eventName, array $customData = [], array $userData = [], ?string $eventId = null, ?string $customUrl = null, ?string $overridePixelId = null): array
     {
-        $pixelId   = self::getPixelId();
+        $pixelId   = !empty($overridePixelId) ? trim($overridePixelId) : self::getPixelId();
         $capiToken = self::getCapiToken();
 
         if (empty($pixelId) || empty($capiToken)) {
