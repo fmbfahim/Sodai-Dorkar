@@ -334,7 +334,7 @@ class LandingPageController
             'pages'      => $pages,
             'pixelStats' => $pixelStats,
             'pixelInfo'  => $pixelInfo,
-        ], 'layouts/admin');
+        ]);
     }
 
     public function adminCreate()
@@ -354,7 +354,7 @@ class LandingPageController
             'defaultPhone'  => $hotline,
             'globalPixelId' => FacebookPixelService::getPixelId(),
             'hasCapiToken'  => !empty(FacebookPixelService::getCapiToken()),
-        ], 'layouts/admin');
+        ]);
     }
 
     public function adminStore()
@@ -386,7 +386,7 @@ class LandingPageController
             'defaultPhone'  => $page['hotline_phone'] ?? '',
             'globalPixelId' => FacebookPixelService::getPixelId(),
             'hasCapiToken'  => !empty(FacebookPixelService::getCapiToken()),
-        ], 'layouts/admin');
+        ]);
     }
 
     public function adminUpdate()
@@ -552,7 +552,7 @@ class LandingPageController
             'selectedEvent' => $eventName,
             'days'          => $days,
             'pixelConfig'   => $pixelConfig,
-        ], 'layouts/admin');
+        ]);
     }
 
     /**

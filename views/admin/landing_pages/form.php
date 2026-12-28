@@ -36,6 +36,7 @@ foreach ($products as $pr) {
         'image_path'    => $pr['image_path'] ?? '',
     ];
 }
+ob_start();
 ?>
 
 <form method="POST" action="<?= $actionUrl ?>" enctype="multipart/form-data" class="max-w-6xl mx-auto space-y-6 pb-20">
@@ -643,3 +644,7 @@ function escapeHtml(s) {
     return escapeAttr(s);
 }
 </script>
+<?php
+$content = ob_get_clean();
+require __DIR__ . '/../../layouts/admin.php';
+?>

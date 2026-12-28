@@ -16,6 +16,7 @@ $totalPixelEvents7d = 0;
 foreach ($pixelStats as $st) {
     $totalPixelEvents7d += (int)($st['total_count'] ?? 0);
 }
+ob_start();
 ?>
 
 <div class="max-w-7xl mx-auto space-y-6">
@@ -207,3 +208,7 @@ function copyLpLink(url, btn) {
     }
 }
 </script>
+<?php
+$content = ob_get_clean();
+require __DIR__ . '/../../layouts/admin.php';
+?>

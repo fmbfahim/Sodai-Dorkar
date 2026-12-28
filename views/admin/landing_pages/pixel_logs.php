@@ -11,6 +11,7 @@ $trackedEvents = [
     'InitiateCheckout' => ['label' => 'InitiateCheckout', 'desc' => 'চেকআউট ফর্ম ভিজিবল', 'icon' => '📝', 'color' => 'indigo'],
     'Purchase'         => ['label' => 'Purchase', 'desc' => 'অর্ডার ও থ্যাঙ্ক ইউ', 'icon' => '💰', 'color' => 'emerald'],
 ];
+ob_start();
 ?>
 
 <div class="max-w-7xl mx-auto space-y-6">
@@ -238,3 +239,7 @@ $trackedEvents = [
         <?php endif; ?>
     </div>
 </div>
+<?php
+$content = ob_get_clean();
+require __DIR__ . '/../../layouts/admin.php';
+?>
