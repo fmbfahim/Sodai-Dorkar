@@ -523,7 +523,7 @@ class LandingPageController
     }
 
     /**
-     * Admin Live Facebook Pixel & CAPI Health Monitor
+     * Admin Live Facebook Pixel & CAPI Health Monitor (with Pagination & Per-Page Limit)
      */
     public function adminPixelLogs()
     {
@@ -532,9 +532,21 @@ class LandingPageController
         $eventName = !empty($_GET['event']) ? trim((string)$_GET['event']) : null;
         $days      = !empty($_GET['days']) ? max(1, min(90, (int)$_GET['days'])) : 7;
 
+        // Per-page limit selector (15 / 25 / 50 / 100 — defaults to 25 so page stays blazing fast!)
+        $allowedLimits = [15, 25, 50, 100];
+        $perPage = isset($_GET['per_page']) ? (int)$_GET['per_page'] : 25;
+        if (!in_array($perPage, $allowedLimits, true)) {
+            $perPage = 25;
+        }
+
+        $totalLogs   = $this->model->countPixelLogs($lpId, $eventName, $days);
+        $totalPages  = max(1, (int)ceil($totalLogs / $perPage));
+        $currentPage = isset($_GET['page']) ? max(1, min($totalPages, (int)$_GET['page'])) : 1;
+        $offset      = ($currentPage - 1) * $perPage;
+
         $pages = $this->model->all();
         $stats = $this->model->getPixelStats($lpId, $days);
-        $logs  = $this->model->getRecentPixelLogs($lpId, $eventName, 120);
+        $logs  = $this->model->getRecentPixelLogs($lpId, $eventName, $perPage, $offset, $days);
 
         $pixelConfig = [
             'enabled'         => FacebookPixelService::isEnabled(),
@@ -551,6 +563,11 @@ class LandingPageController
             'selectedLpId'  => $lpId,
             'selectedEvent' => $eventName,
             'days'          => $days,
+            'perPage'       => $perPage,
+            'currentPage'   => $currentPage,
+            'totalPages'    => $totalPages,
+            'totalLogs'     => $totalLogs,
+            'offset'        => $offset,
             'pixelConfig'   => $pixelConfig,
         ]);
     }

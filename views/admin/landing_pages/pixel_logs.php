@@ -105,7 +105,7 @@ ob_start();
             $last = $st['last_fired_at'] ?? null;
             $isActiveFilter = ($selectedEvent === $evKey);
         ?>
-        <a href="<?= $base ?>/admin/landing-pages/pixel-logs?<?= http_build_query(array_filter(['lp_id' => $selectedLpId, 'event' => $isActiveFilter ? null : $evKey, 'days' => $days])) ?>"
+        <a href="<?= $base ?>/admin/landing-pages/pixel-logs?<?= http_build_query(array_filter(['lp_id' => $selectedLpId, 'event' => $isActiveFilter ? null : $evKey, 'days' => $days, 'per_page' => $perPage ?? 25])) ?>"
            class="block p-4 rounded-2xl bg-white border transition hover:shadow-md <?= $isActiveFilter ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200' ?>">
             <div class="flex items-center justify-between">
                 <span class="text-lg"><?= $meta['icon'] ?></span>
@@ -148,14 +148,43 @@ ob_start();
             <option value="7" <?= $days === 7 ? 'selected' : '' ?>>গত ৭ দিন</option>
             <option value="30" <?= $days === 30 ? 'selected' : '' ?>>গত ৩০ দিন</option>
         </select>
+        <select name="per_page" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white" title="প্রতি পেজে কয়টি লগ দেখাবে">
+            <?php foreach ([15, 25, 50, 100] as $optLimit): ?>
+                <option value="<?= $optLimit ?>" <?= (int)($perPage ?? 25) === $optLimit ? 'selected' : '' ?>>প্রতি পেজে <?= $optLimit ?>টি লগ</option>
+            <?php endforeach; ?>
+        </select>
         <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">ফিল্টার করুন</button>
         <a href="<?= $base ?>/admin/landing-pages/pixel-logs" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold">রিসেট</a>
     </form>
 
-    <!-- Live Event Log Table -->
+    <!-- Live Event Log Table (Paginated) -->
+    <?php
+        $totalLogs   = (int)($totalLogs ?? count($logs));
+        $perPage     = (int)($perPage ?? 25);
+        $currentPage = (int)($currentPage ?? 1);
+        $totalPages  = (int)($totalPages ?? 1);
+        $offset      = (int)($offset ?? 0);
+        $fromRow     = $totalLogs > 0 ? ($offset + 1) : 0;
+        $toRow       = min($totalLogs, $offset + count($logs));
+
+        $buildPageUrl = function (int $targetPage) use ($base, $selectedLpId, $selectedEvent, $days, $perPage) {
+            return $base . '/admin/landing-pages/pixel-logs?' . http_build_query(array_filter([
+                'lp_id'    => $selectedLpId,
+                'event'    => $selectedEvent,
+                'days'     => $days,
+                'per_page' => $perPage,
+                'page'     => $targetPage,
+            ]));
+        };
+    ?>
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-            <h3 class="text-sm font-extrabold text-slate-800">📋 সাম্প্রতিক পিক্সেল ইভেন্ট লগ (সর্বশেষ ১২০টি)</h3>
+        <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-slate-800">
+                📋 পিক্সেল ইভেন্ট লগ
+                <span class="ml-1.5 text-xs font-bold text-slate-500">
+                    (মোট <?= number_format($totalLogs) ?>টির মধ্যে <?= number_format($fromRow) ?>–<?= number_format($toRow) ?> দেখানো হচ্ছে • পেজ <?= $currentPage ?>/<?= $totalPages ?>)
+                </span>
+            </h3>
             <span class="text-[11px] text-slate-400">প্রতিটি ইভেন্টে ইউনিক Event ID থাকে (Deduplication)</span>
         </div>
         <?php if (empty($logs)): ?>
@@ -236,6 +265,48 @@ ob_start();
                     </tbody>
                 </table>
             </div>
+
+            <!-- Pagination Footer -->
+            <?php if ($totalPages > 1): ?>
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div class="text-slate-600 font-semibold">
+                    দেখানো হচ্ছে <strong class="text-slate-900"><?= number_format($fromRow) ?>–<?= number_format($toRow) ?></strong> / মোট <strong class="text-slate-900"><?= number_format($totalLogs) ?></strong> টি ইভেন্ট
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <?php if ($currentPage > 1): ?>
+                        <a href="<?= htmlspecialchars($buildPageUrl($currentPage - 1)) ?>" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 font-bold">← পূর্ববর্তী</a>
+                    <?php else: ?>
+                        <span class="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-400 font-bold cursor-not-allowed">← পূর্ববর্তী</span>
+                    <?php endif; ?>
+
+                    <?php
+                    $startPage = max(1, $currentPage - 2);
+                    $endPage   = min($totalPages, $currentPage + 2);
+                    if ($startPage > 1) {
+                        echo '<a href="' . htmlspecialchars($buildPageUrl(1)) . '" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 font-bold">1</a>';
+                        if ($startPage > 2) echo '<span class="px-1.5 text-slate-400">…</span>';
+                    }
+                    for ($pg = $startPage; $pg <= $endPage; $pg++) {
+                        if ($pg === $currentPage) {
+                            echo '<span class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-extrabold shadow-xs">' . $pg . '</span>';
+                        } else {
+                            echo '<a href="' . htmlspecialchars($buildPageUrl($pg)) . '" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 font-bold">' . $pg . '</a>';
+                        }
+                    }
+                    if ($endPage < $totalPages) {
+                        if ($endPage < $totalPages - 1) echo '<span class="px-1.5 text-slate-400">…</span>';
+                        echo '<a href="' . htmlspecialchars($buildPageUrl($totalPages)) . '" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 font-bold">' . $totalPages . '</a>';
+                    }
+                    ?>
+
+                    <?php if ($currentPage < $totalPages): ?>
+                        <a href="<?= htmlspecialchars($buildPageUrl($currentPage + 1)) ?>" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 font-bold">পরবর্তী →</a>
+                    <?php else: ?>
+                        <span class="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-400 font-bold cursor-not-allowed">পরবর্তী →</span>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <?php endif; ?>
         <?php endif; ?>
     </div>
 </div>

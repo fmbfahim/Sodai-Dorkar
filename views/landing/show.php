@@ -154,62 +154,73 @@ $bnDigits = function ($num) {
 
         <!-- 3. Visual-First Hero Card (Images + Video Gallery + Compact Copy + Direct CTA) -->
         <section class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-            <!-- Media Stage -->
-            <div class="relative bg-slate-900 aspect-[4/3] sm:aspect-[16/10] overflow-hidden">
-                <!-- Badges -->
-                <div class="absolute top-3 left-3 z-10 flex items-center gap-1.5 flex-wrap pointer-events-none">
-                    <?php if (!empty($page['hero_badge_left'])): ?>
-                        <span class="px-2.5 py-1 rounded-full bg-emerald-600/95 text-white text-[11px] font-extrabold shadow-sm"><?= htmlspecialchars($page['hero_badge_left']) ?></span>
-                    <?php endif; ?>
-                    <?php if (!empty($page['hero_badge_right'])): ?>
-                        <span class="px-2.5 py-1 rounded-full bg-rose-600/95 text-white text-[11px] font-extrabold shadow-sm"><?= htmlspecialchars($page['hero_badge_right']) ?></span>
-                    <?php endif; ?>
-                </div>
+            <!-- Media Stage (1:1 Square — Zero Cropping + Auto 3s Slideshow) -->
+            <div class="bg-slate-50/70 flex justify-center border-b border-slate-100">
+                <div id="hero-media-wrapper" class="relative w-full max-w-[540px] aspect-square bg-white overflow-hidden">
+                    <!-- Badges -->
+                    <div class="absolute top-3 left-3 z-10 flex items-center gap-1.5 flex-wrap pointer-events-none">
+                        <?php if (!empty($page['hero_badge_left'])): ?>
+                            <span class="px-2.5 py-1 rounded-full bg-emerald-600/95 text-white text-[11px] font-extrabold shadow-sm"><?= htmlspecialchars($page['hero_badge_left']) ?></span>
+                        <?php endif; ?>
+                        <?php if (!empty($page['hero_badge_right'])): ?>
+                            <span class="px-2.5 py-1 rounded-full bg-rose-600/95 text-white text-[11px] font-extrabold shadow-sm"><?= htmlspecialchars($page['hero_badge_right']) ?></span>
+                        <?php endif; ?>
+                    </div>
 
-                <!-- Active Slide Viewport -->
-                <div id="hero-media-stage" class="w-full h-full flex items-center justify-center relative">
-                    <?php if (!empty($mediaSlides)):
-                        $first = $mediaSlides[0];
-                    ?>
-                        <?php if ($first['type'] === 'image'): ?>
-                            <img src="<?= htmlspecialchars($first['src']) ?>" alt="<?= htmlspecialchars($page['hero_headline']) ?>" onclick="openLightbox(this.src)" class="w-full h-full object-cover cursor-zoom-in">
-                        <?php else: ?>
-                            <div class="w-full h-full relative cursor-pointer group" onclick="playHeroVideo(0)">
-                                <?php if (!empty($first['thumb'])): ?>
-                                    <img src="<?= htmlspecialchars($first['thumb']) ?>" class="w-full h-full object-cover opacity-90 group-hover:scale-105 transition duration-300" alt="Video Thumbnail">
-                                <?php else: ?>
-                                    <div class="w-full h-full bg-gradient-to-br from-emerald-900 to-slate-900"></div>
-                                <?php endif; ?>
-                                <div class="absolute inset-0 bg-black/30 flex flex-col items-center justify-center gap-2">
-                                    <div class="w-16 h-16 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-2xl ring-4 ring-white/30 group-hover:scale-110 transition">
-                                        <svg class="w-7 h-7 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    <!-- Slide Counter Badge (when 2+ slides) -->
+                    <?php if (count($mediaSlides) > 1): ?>
+                        <div id="hero-slide-counter" class="absolute top-3 right-3 z-10 px-2.5 py-1 rounded-full bg-slate-950/65 text-white text-[11px] font-bold backdrop-blur-xs pointer-events-none">
+                            ১ / <?= $bnDigits(count($mediaSlides)) ?>
+                        </div>
+                        <button type="button" onclick="prevHeroSlide()" aria-label="Previous" class="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/85 hover:bg-white text-slate-800 shadow-md flex items-center justify-center text-lg font-black transition cursor-pointer">‹</button>
+                        <button type="button" onclick="nextHeroSlide(true)" aria-label="Next" class="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/85 hover:bg-white text-slate-800 shadow-md flex items-center justify-center text-lg font-black transition cursor-pointer">›</button>
+                    <?php endif; ?>
+
+                    <!-- Active Slide Viewport -->
+                    <div id="hero-media-stage" class="w-full h-full flex items-center justify-center relative transition-opacity duration-300">
+                        <?php if (!empty($mediaSlides)):
+                            $first = $mediaSlides[0];
+                        ?>
+                            <?php if ($first['type'] === 'image'): ?>
+                                <img src="<?= htmlspecialchars($first['src']) ?>" alt="<?= htmlspecialchars($page['hero_headline']) ?>" onclick="openLightbox(this.src)" class="w-full h-full object-contain bg-white cursor-zoom-in">
+                            <?php else: ?>
+                                <div class="w-full h-full relative cursor-pointer group" onclick="playHeroVideo(0)">
+                                    <?php if (!empty($first['thumb'])): ?>
+                                        <img src="<?= htmlspecialchars($first['thumb']) ?>" class="w-full h-full object-cover opacity-95 group-hover:scale-105 transition duration-300" alt="Video Thumbnail">
+                                    <?php else: ?>
+                                        <div class="w-full h-full bg-gradient-to-br from-emerald-900 to-slate-900"></div>
+                                    <?php endif; ?>
+                                    <div class="absolute inset-0 bg-black/30 flex flex-col items-center justify-center gap-2">
+                                        <div class="w-16 h-16 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-2xl ring-4 ring-white/30 group-hover:scale-110 transition">
+                                            <svg class="w-7 h-7 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                        </div>
+                                        <span class="px-3 py-1 rounded-full bg-black/70 text-white text-xs font-bold">ভিডিও দেখতে ক্লিক করুন</span>
                                     </div>
-                                    <span class="px-3 py-1 rounded-full bg-black/70 text-white text-xs font-bold">ভিডিও দেখতে ক্লিক করুন</span>
                                 </div>
+                            <?php endif; ?>
+                        <?php else: ?>
+                            <div class="w-full h-full bg-gradient-to-br from-emerald-800 to-emerald-950 flex flex-col items-center justify-center text-white p-6 text-center">
+                                <span class="text-5xl mb-2">🌴</span>
+                                <p class="text-sm font-bold opacity-90"><?= htmlspecialchars($page['hero_headline']) ?></p>
                             </div>
                         <?php endif; ?>
-                    <?php else: ?>
-                        <div class="w-full h-full bg-gradient-to-br from-emerald-800 to-emerald-950 flex flex-col items-center justify-center text-white p-6 text-center">
-                            <span class="text-5xl mb-2">🌴</span>
-                            <p class="text-sm font-bold opacity-90"><?= htmlspecialchars($page['hero_headline']) ?></p>
-                        </div>
+                    </div>
+
+                    <!-- Floating "Watch Video" shortcut pill when hero starts on an image AND video also exists -->
+                    <?php if (!empty($heroImages) && $heroVideoUrl !== ''): ?>
+                        <button type="button" onclick="openVideoModal(<?= htmlspecialchars(json_encode($heroVideoUrl), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($heroYoutubeId), ENT_QUOTES) ?>)" class="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-950/85 hover:bg-rose-600 text-white text-xs font-extrabold shadow-lg backdrop-blur transition cursor-pointer">
+                            <span class="w-5 h-5 rounded-full bg-rose-600 flex items-center justify-center text-[10px]">▶</span>
+                            <span>ভিডিও দেখুন</span>
+                        </button>
                     <?php endif; ?>
                 </div>
-
-                <!-- Floating "Watch Video" shortcut pill when hero starts on an image AND video also exists -->
-                <?php if (!empty($heroImages) && $heroVideoUrl !== ''): ?>
-                    <button type="button" onclick="openVideoModal(<?= htmlspecialchars(json_encode($heroVideoUrl), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($heroYoutubeId), ENT_QUOTES) ?>)" class="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-950/85 hover:bg-rose-600 text-white text-xs font-extrabold shadow-lg backdrop-blur transition cursor-pointer">
-                        <span class="w-5 h-5 rounded-full bg-rose-600 flex items-center justify-center text-[10px]">▶</span>
-                        <span>ভিডিও দেখুন</span>
-                    </button>
-                <?php endif; ?>
             </div>
 
             <!-- Multi-Image & Video Thumbnail Switcher Strip (shown when 2+ media items exist) -->
             <?php if (count($mediaSlides) > 1): ?>
-            <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center gap-2 overflow-x-auto no-scrollbar">
+            <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-center gap-2 overflow-x-auto no-scrollbar">
                 <?php foreach ($mediaSlides as $mIdx => $sl): ?>
-                    <button type="button" onclick="selectHeroSlide(<?= $mIdx ?>)" data-slide-btn="<?= $mIdx ?>" class="hero-thumb-btn relative w-16 h-14 rounded-xl overflow-hidden border-2 shrink-0 transition cursor-pointer <?= $mIdx === 0 ? 'border-emerald-600 ring-2 ring-emerald-200' : 'border-slate-200 opacity-80 hover:opacity-100' ?>">
+                    <button type="button" onclick="selectHeroSlide(<?= $mIdx ?>, true)" data-slide-btn="<?= $mIdx ?>" class="hero-thumb-btn relative w-14 h-14 rounded-xl overflow-hidden border-2 shrink-0 transition cursor-pointer <?= $mIdx === 0 ? 'border-emerald-600 ring-2 ring-emerald-200' : 'border-slate-200 opacity-80 hover:opacity-100' ?>">
                         <?php if (!empty($sl['thumb'])): ?>
                             <img src="<?= htmlspecialchars($sl['thumb']) ?>" class="w-full h-full object-cover" alt="">
                         <?php else: ?>
@@ -651,29 +662,78 @@ function fmtTk(amount) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// HERO MULTI-IMAGE & VIDEO GALLERY + MODALS
+// HERO MULTI-IMAGE & VIDEO GALLERY + AUTO 3s SLIDESHOW + MODALS
 // ═══════════════════════════════════════════════════════════════════════
-function selectHeroSlide(idx) {
+let currentHeroSlideIdx = 0;
+let heroAutoTimer = null;
+let heroVideoPlaying = false;
+let heroHoverPaused = false;
+
+function startHeroAutoSlide() {
+    stopHeroAutoSlide();
+    if (!LP_CONFIG.mediaSlides || LP_CONFIG.mediaSlides.length <= 1) return;
+    heroAutoTimer = setInterval(() => {
+        if (heroVideoPlaying || heroHoverPaused || document.hidden) return;
+        const lbOpen = !document.getElementById('lp-lightbox').classList.contains('hidden');
+        const vmOpen = !document.getElementById('lp-video-modal').classList.contains('hidden');
+        if (lbOpen || vmOpen) return;
+        nextHeroSlide(false);
+    }, 3000);
+}
+
+function stopHeroAutoSlide() {
+    if (heroAutoTimer) {
+        clearInterval(heroAutoTimer);
+        heroAutoTimer = null;
+    }
+}
+
+function nextHeroSlide(manual) {
+    if (!LP_CONFIG.mediaSlides || LP_CONFIG.mediaSlides.length <= 1) return;
+    const nextIdx = (currentHeroSlideIdx + 1) % LP_CONFIG.mediaSlides.length;
+    selectHeroSlide(nextIdx, !!manual);
+}
+
+function prevHeroSlide() {
+    if (!LP_CONFIG.mediaSlides || LP_CONFIG.mediaSlides.length <= 1) return;
+    const prevIdx = (currentHeroSlideIdx - 1 + LP_CONFIG.mediaSlides.length) % LP_CONFIG.mediaSlides.length;
+    selectHeroSlide(prevIdx, true);
+}
+
+function selectHeroSlide(idx, resetTimer) {
     const sl = LP_CONFIG.mediaSlides[idx];
     if (!sl) return;
+    currentHeroSlideIdx = idx;
+    heroVideoPlaying = false;
+
     const stage = document.getElementById('hero-media-stage');
-    if (sl.type === 'image') {
-        stage.innerHTML = `<img src="${escapeHtml(sl.src)}" onclick="openLightbox(this.src)" class="w-full h-full object-cover cursor-zoom-in" alt="">`;
-    } else {
-        const thumbImg = sl.thumb
-            ? `<img src="${escapeHtml(sl.thumb)}" class="w-full h-full object-cover opacity-90 group-hover:scale-105 transition duration-300" alt="">`
-            : `<div class="w-full h-full bg-gradient-to-br from-emerald-900 to-slate-900"></div>`;
-        stage.innerHTML = `
-            <div class="w-full h-full relative cursor-pointer group" onclick="playHeroVideo(${idx})">
-                ${thumbImg}
-                <div class="absolute inset-0 bg-black/30 flex flex-col items-center justify-center gap-2">
-                    <div class="w-16 h-16 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-2xl ring-4 ring-white/30 group-hover:scale-110 transition">
-                        <svg class="w-7 h-7 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+    stage.style.opacity = '0.35';
+    setTimeout(() => {
+        if (sl.type === 'image') {
+            stage.innerHTML = `<img src="${escapeHtml(sl.src)}" onclick="openLightbox(this.src)" class="w-full h-full object-contain bg-white cursor-zoom-in" alt="">`;
+        } else {
+            const thumbImg = sl.thumb
+                ? `<img src="${escapeHtml(sl.thumb)}" class="w-full h-full object-cover opacity-95 group-hover:scale-105 transition duration-300" alt="">`
+                : `<div class="w-full h-full bg-gradient-to-br from-emerald-900 to-slate-900"></div>`;
+            stage.innerHTML = `
+                <div class="w-full h-full relative cursor-pointer group" onclick="playHeroVideo(${idx})">
+                    ${thumbImg}
+                    <div class="absolute inset-0 bg-black/30 flex flex-col items-center justify-center gap-2">
+                        <div class="w-16 h-16 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-2xl ring-4 ring-white/30 group-hover:scale-110 transition">
+                            <svg class="w-7 h-7 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        </div>
+                        <span class="px-3 py-1 rounded-full bg-black/70 text-white text-xs font-bold">ভিডিও দেখতে ক্লিক করুন</span>
                     </div>
-                    <span class="px-3 py-1 rounded-full bg-black/70 text-white text-xs font-bold">ভিডিও দেখতে ক্লিক করুন</span>
-                </div>
-            </div>`;
+                </div>`;
+        }
+        stage.style.opacity = '1';
+    }, 90);
+
+    const counterEl = document.getElementById('hero-slide-counter');
+    if (counterEl) {
+        counterEl.textContent = `${toBn(idx + 1)} / ${toBn(LP_CONFIG.mediaSlides.length)}`;
     }
+
     document.querySelectorAll('.hero-thumb-btn').forEach(btn => {
         const bIdx = parseInt(btn.getAttribute('data-slide-btn'), 10);
         if (bIdx === idx) {
@@ -684,11 +744,17 @@ function selectHeroSlide(idx) {
             btn.classList.add('border-slate-200', 'opacity-80');
         }
     });
+
+    if (resetTimer) {
+        startHeroAutoSlide();
+    }
 }
 
 function playHeroVideo(idx) {
     const sl = LP_CONFIG.mediaSlides[idx];
     if (!sl) return;
+    heroVideoPlaying = true;
+    stopHeroAutoSlide();
     const stage = document.getElementById('hero-media-stage');
     if (sl.youtube_id) {
         stage.innerHTML = `<iframe class="w-full h-full" src="https://www.youtube.com/embed/${encodeURIComponent(sl.youtube_id)}?autoplay=1&rel=0" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
@@ -965,6 +1031,14 @@ function lpTrackPixel(eventName, customData, isCustomEvent) {
 // Initialize everything on DOM ready
 document.addEventListener('DOMContentLoaded', () => {
     recalcSummary(null);
+
+    // Start automatic 3-second Hero Slideshow (pause on hover / video play)
+    const heroWrap = document.getElementById('hero-media-wrapper');
+    if (heroWrap) {
+        heroWrap.addEventListener('mouseenter', () => { heroHoverPaused = true; });
+        heroWrap.addEventListener('mouseleave', () => { heroHoverPaused = false; });
+    }
+    startHeroAutoSlide();
 
     const initialSnap = getCurrentCartSnapshot();
 

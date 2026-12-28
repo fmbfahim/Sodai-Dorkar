@@ -447,12 +447,40 @@ class LandingPage
     }
 
     /**
-     * Recent raw Pixel events for Admin live inspection
+     * Count total Pixel logs matching current filters (for fast pagination)
      */
-    public function getRecentPixelLogs(?int $landingPageId = null, ?string $eventName = null, int $limit = 100): array
+    public function countPixelLogs(?int $landingPageId = null, ?string $eventName = null, ?int $days = null): int
     {
         $where = [];
         $params = [];
+        if ($days !== null && $days > 0) {
+            $where[] = "created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)";
+            $params[] = $days;
+        }
+        if ($landingPageId) {
+            $where[] = "landing_page_id = ?";
+            $params[] = $landingPageId;
+        }
+        if (!empty($eventName)) {
+            $where[] = "event_name = ?";
+            $params[] = $eventName;
+        }
+        $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
+        $row = $this->db->query("SELECT COUNT(*) AS cnt FROM landing_page_pixel_logs {$whereSql}", $params)->fetch();
+        return (int)($row['cnt'] ?? 0);
+    }
+
+    /**
+     * Paginated Pixel events for Admin live inspection
+     */
+    public function getRecentPixelLogs(?int $landingPageId = null, ?string $eventName = null, int $limit = 25, int $offset = 0, ?int $days = null): array
+    {
+        $where = [];
+        $params = [];
+        if ($days !== null && $days > 0) {
+            $where[] = "l.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)";
+            $params[] = $days;
+        }
         if ($landingPageId) {
             $where[] = "l.landing_page_id = ?";
             $params[] = $landingPageId;
@@ -462,7 +490,8 @@ class LandingPage
             $params[] = $eventName;
         }
         $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
-        $limit = max(1, min(300, $limit));
+        $limit  = max(5, min(100, $limit));
+        $offset = max(0, $offset);
 
         return $this->db->query("
             SELECT l.*, lp.title AS landing_page_title
@@ -470,7 +499,7 @@ class LandingPage
             LEFT JOIN landing_pages lp ON lp.id = l.landing_page_id
             {$whereSql}
             ORDER BY l.id DESC
-            LIMIT {$limit}
+            LIMIT {$limit} OFFSET {$offset}
         ", $params)->fetchAll();
     }
 
