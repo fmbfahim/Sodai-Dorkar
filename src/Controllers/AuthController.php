@@ -47,8 +47,12 @@ class AuthController {
 
         $corePhone = class_exists('\\Models\\Customer') ? \Models\Customer::extractCorePhone($username) : preg_replace('/\\D/', '', $username);
 
-        $sql = "SELECT * FROM users WHERE username = :ident OR email = :ident OR phone = :ident";
-        $params = ['ident' => $username];
+        $sql = "SELECT * FROM users WHERE username = :ident_u OR email = :ident_e OR phone = :ident_p";
+        $params = [
+            'ident_u' => $username,
+            'ident_e' => $username,
+            'ident_p' => $username,
+        ];
         // Only perform suffix/LIKE phone lookup when a full phone number (>=10 digits) was entered
         if (!empty($corePhone) && strlen($corePhone) >= 10) {
             $sql .= " OR phone LIKE :phone_like OR username LIKE :user_phone";
