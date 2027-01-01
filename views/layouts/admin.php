@@ -158,395 +158,262 @@ $navItemClass = function($path, $exact = false, $isSub = false) use ($isMenuActi
             </a>
         </div>
 
-        <nav class="flex-1 overflow-y-auto py-4">
-            <ul class="space-y-1 px-3">
+        <?php
+            $pathHas = function (array $prefixes) use ($currentPath): bool {
+                foreach ($prefixes as $px) {
+                    if ($currentPath === $px || strpos($currentPath, $px . '/') === 0) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+
+            $openOrdersGroup    = $pathHas(['/admin/orders', '/admin/delivery-men']);
+            $openProductsGroup  = $pathHas(['/admin/products', '/admin/categories', '/admin/brands', '/admin/vendors', '/admin/purchases']);
+            $openMarketingGroup = $pathHas(['/admin/marketing', '/admin/coupons', '/admin/notifications', '/admin/landing-pages/pixel-logs', '/admin/landing-pages/callbacks']);
+            $openCustomersGroup = $pathHas(['/admin/customers', '/admin/agents', '/admin/warehouses', '/admin/areas', '/admin/zones', '/admin/points']);
+            $openReportsGroup   = $pathHas(['/admin/reports', '/admin/accounts']);
+            $openAdminGroup     = $pathHas(['/admin/settings', '/admin/ecommerce-settings', '/admin/users', '/admin/hr', '/admin/payroll']);
+
+            $subLinkClass = function ($targetPath, $exact = false) use ($isMenuActive) {
+                if ($isMenuActive($targetPath, $exact)) {
+                    return 'flex items-center px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 font-bold text-xs transition-colors';
+                }
+                return 'flex items-center px-3 py-1.5 rounded-lg text-secondary-600 hover:bg-secondary-50 hover:text-primary-600 font-medium text-xs transition-colors';
+            };
+        ?>
+
+        <nav class="flex-1 overflow-y-auto py-3 px-2.5 space-y-1.5" style="scrollbar-width: thin;">
+            <!-- Pinned Quick Access (Most Used Daily) -->
+            <div class="space-y-0.5 pb-2 border-b border-secondary-100">
                 <?php if (\Core\Auth::can('dashboard')): ?>
-                <li>
-                    <a href="<?= $base ?>/admin/dashboard" class="<?= $isMenuActive('/admin/dashboard', true) ? 'flex items-center px-4 py-2.5 rounded-xl bg-primary-50 text-primary-700 font-bold border-l-4 border-primary-600 shadow-2xs transition-colors group text-sm' : 'flex items-center px-4 py-2.5 rounded-xl text-secondary-600 hover:bg-primary-50 hover:text-primary-600 transition-colors group text-sm font-medium' ?>">
-                        <ion-icon name="grid-outline" class="text-xl mr-3 group-hover:text-primary-600"></ion-icon>
-                        <span class="font-medium">Dashboard</span>
+                    <a href="<?= $base ?>/admin/dashboard" class="<?= $navItemClass('/admin/dashboard', true) ?>">
+                        <ion-icon name="grid-outline" class="text-lg mr-2.5"></ion-icon>
+                        <span>Dashboard</span>
                     </a>
-                </li>
                 <?php endif; ?>
-                
-                <!-- Master Data Section -->
-                <?php if (\Core\Auth::can('locations') || \Core\Auth::can('products') || \Core\Auth::can('categories_brands') || \Core\Auth::can('vendors_purchases')): ?>
-                    <li class="px-4 pt-4 pb-2 text-[11px] font-bold text-secondary-400 uppercase tracking-wider">Master Data</li>
-                    
-                    <?php if (\Core\Auth::can('locations')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/warehouses" class="<?= $navItemClass('/admin/warehouses', false) ?>">
-                                <ion-icon name="business-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Warehouses</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/areas" class="<?= $navItemClass('/admin/areas', false) ?>">
-                                <ion-icon name="map-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Unions (Areas)</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/zones" class="<?= $navItemClass('/admin/zones', false, true) ?>">
-                                <ion-icon name="navigate-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Zones</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/points" class="<?= $navItemClass('/admin/points', false, true) ?>">
-                                <ion-icon name="location-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Points</span>
-                            </a>
-                        </li>
-                    <?php endif; ?>
-
-                    <?php if (\Core\Auth::can('vendors_purchases')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/vendors" class="<?= $navItemClass('/admin/vendors', false) ?>">
-                                <ion-icon name="storefront-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Suppliers</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/purchases" class="<?= $navItemClass('/admin/purchases', false) ?>">
-                                <ion-icon name="receipt-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Stock In (Purchases)</span>
-                            </a>
-                        </li>
-                    <?php endif; ?>
-
-                    <?php if (\Core\Auth::can('products')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/products/dashboard" class="<?= $navItemClass('/admin/products/dashboard', true) ?>">
-                                <ion-icon name="grid-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Product Dashboard</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/products" class="<?= $navItemClass('/admin/products', true) ?>">
-                                <ion-icon name="cube-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">All Products</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/products/bulk-import" class="<?= $navItemClass('/admin/products/bulk-import', true, true) ?>">
-                                <ion-icon name="cloud-upload-outline" class="text-base mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Bulk Import (CSV)</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/products/image-finder" class="<?= $navItemClass('/admin/products/image-finder', true, true) ?> justify-between">
-                                <div class="flex items-center">
-                                    <ion-icon name="sparkles-outline" class="text-base mr-3 text-amber-500 group-hover:text-emerald-600"></ion-icon>
-                                    <span class="font-medium">Auto Image Finder</span>
-                                </div>
-                                <span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">1-Click</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/products/shwapno-importer" class="<?= $navItemClass('/admin/products/shwapno-importer', true, true) ?> justify-between">
-                                <div class="flex items-center">
-                                    <ion-icon name="cloud-download-outline" class="text-base mr-3 text-teal-600 group-hover:text-teal-700"></ion-icon>
-                                    <span class="font-medium">Shwapno Scraper</span>
-                                </div>
-                                <span class="px-1.5 py-0.5 rounded-md bg-teal-100 text-teal-800 text-[10px] font-bold">Auto</span>
-                            </a>
-                        </li>
-
-                        <li>
-                            <a href="<?= $base ?>/admin/products/verification" class="<?= $navItemClass('/admin/products/verification', true, true) ?>">
-                                <ion-icon name="checkmark-done-outline" class="text-base mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Verification</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/products/availability" class="<?= $navItemClass('/admin/products/availability', true, true) ?>">
-                                <ion-icon name="flash-outline" class="text-base mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Availability</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/products/procurement" class="<?= $navItemClass('/admin/products/procurement', true, true) ?>">
-                                <ion-icon name="cart-outline" class="text-base mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Procurement List</span>
-                            </a>
-                        </li>
-                    <?php endif; ?>
-
-                    <?php if (\Core\Auth::can('categories_brands')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/categories" class="<?= $navItemClass('/admin/categories', false) ?>">
-                                <ion-icon name="folder-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Categories</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/brands" class="<?= $navItemClass('/admin/brands', false) ?>">
-                                <ion-icon name="pricetag-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Brands</span>
-                            </a>
-                        </li>
-                    <?php endif; ?>
+                <?php if (\Core\Auth::can('orders')): ?>
+                    <a href="<?= $base ?>/admin/orders" class="<?= $navItemClass('/admin/orders', true) ?>">
+                        <ion-icon name="cart-outline" class="text-lg mr-2.5 text-emerald-600"></ion-icon>
+                        <span class="font-semibold">Orders (অর্ডার)</span>
+                    </a>
                 <?php endif; ?>
+                <?php if (\Core\Auth::can('dispatch')): ?>
+                    <a href="<?= $base ?>/admin/dispatch" class="<?= $navItemClass('/admin/dispatch', false) ?> justify-between">
+                        <span class="flex items-center">
+                            <ion-icon name="paper-plane-outline" class="text-lg mr-2.5 text-indigo-600"></ion-icon>
+                            <span class="font-semibold">রুট ও ডিসপ্যাচ</span>
+                        </span>
+                        <span class="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-extrabold">Routes</span>
+                    </a>
+                <?php endif; ?>
+                <?php if (\Core\Auth::can('settings') || \Core\Auth::can('products')): ?>
+                    <a href="<?= $base ?>/admin/landing-pages" class="<?= $navItemClass('/admin/landing-pages', true) ?> justify-between">
+                        <span class="flex items-center">
+                            <ion-icon name="rocket-outline" class="text-lg mr-2.5 text-emerald-600"></ion-icon>
+                            <span class="font-semibold">ল্যান্ডিং পেজ</span>
+                        </span>
+                        <span class="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-extrabold">FB Ads</span>
+                    </a>
+                <?php endif; ?>
+            </div>
 
-                <!-- Operations Section -->
-                <?php if (\Core\Auth::can('customers') || \Core\Auth::can('agents') || \Core\Auth::can('delivery_men') || \Core\Auth::can('orders') || \Core\Auth::can('dispatch')): ?>
-                    <li class="px-4 pt-4 pb-2 text-[11px] font-bold text-secondary-400 uppercase tracking-wider">Operations</li>
-
-                    <?php if (\Core\Auth::can('customers')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/customers" class="<?= $navItemClass('/admin/customers', false) ?>">
-                                <ion-icon name="people-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Customers</span>
-                            </a>
-                        </li>
-                    <?php endif; ?>
-
-                    <?php if (\Core\Auth::can('agents')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/agents" class="<?= $navItemClass('/admin/agents', false) ?>">
-                                <ion-icon name="bag-handle-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Sales Agents (ফিল্ড এজেন্ট)</span>
-                            </a>
-                        </li>
-                    <?php endif; ?>
-
-                    <?php if (\Core\Auth::can('delivery_men')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/delivery-men" class="<?= $navItemClass('/admin/delivery-men', false) ?>">
-                                <ion-icon name="bicycle-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Delivery Men</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/delivery-men/allocation" class="<?= $navItemClass('/admin/delivery-men/allocation', true, true) ?>">
-                                <ion-icon name="calendar-outline" class="text-base mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Area Allocations</span>
-                            </a>
-                        </li>
-                    <?php endif; ?>
-
+            <!-- Collapsible Group 1: Orders & Delivery -->
+            <?php if (\Core\Auth::can('orders') || \Core\Auth::can('delivery_men')): ?>
+            <div class="sidebar-group">
+                <button type="button" onclick="toggleSidebarGroup(this)" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-secondary-700 hover:bg-secondary-50 transition-colors cursor-pointer">
+                    <span class="flex items-center gap-2">
+                        <ion-icon name="bicycle-outline" class="text-base text-primary-600"></ion-icon>
+                        <span>অর্ডার ও ডেলিভারি</span>
+                    </span>
+                    <ion-icon name="chevron-down-outline" class="sidebar-chevron text-sm text-secondary-400 transition-transform duration-200 <?= $openOrdersGroup ? 'rotate-180' : '' ?>"></ion-icon>
+                </button>
+                <div class="sidebar-group-body pl-4 pr-1 pt-1 space-y-0.5 <?= $openOrdersGroup ? '' : 'hidden' ?>">
                     <?php if (\Core\Auth::can('orders')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/orders" class="<?= $navItemClass('/admin/orders', true) ?>">
-                                <ion-icon name="cart-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Orders</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/orders/create" class="<?= $navItemClass('/admin/orders/create', true, true) ?> font-semibold text-primary-700">
-                                <ion-icon name="add-circle-outline" class="text-base mr-3 text-primary-600"></ion-icon>
-                                <span>New Order (নতুন অর্ডার)</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/orders/incomplete" class="<?= $navItemClass('/admin/orders/incomplete', true, true) ?> justify-between text-amber-700 font-semibold">
-                                <div class="flex items-center">
-                                    <ion-icon name="alert-circle-outline" class="text-base mr-3 text-amber-500"></ion-icon>
-                                    <span>Incomplete Orders</span>
-                                </div>
-                                <span class="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">Live</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/orders/packaging" class="<?= $navItemClass('/admin/orders/packaging', true, true) ?>">
-                                <ion-icon name="cube-outline" class="text-base mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Packaging List</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/orders/returns" class="<?= $navItemClass('/admin/orders/returns', true, true) ?>">
-                                <ion-icon name="sync-circle-outline" class="text-base mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Returns & Damages</span>
-                            </a>
-                        </li>
-                    <?php endif; ?>
-
-                    <?php if (\Core\Auth::can('dispatch')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/dispatch" class="<?= $navItemClass('/admin/dispatch', false) ?> justify-between">
-                                <div class="flex items-center">
-                                    <ion-icon name="paper-plane-outline" class="text-lg mr-3 text-indigo-600 group-hover:text-indigo-700"></ion-icon>
-                                    <span class="font-bold text-secondary-900">রুট ও ডিসপ্যাচ বোর্ড</span>
-                                </div>
-                                <span class="px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-black">Routes</span>
-                            </a>
-                        </li>
-                    <?php endif; ?>
-                <?php endif; ?>
-
-                <!-- Reports Section -->
-                <?php if (\Core\Auth::can('reports')): ?>
-                    <li class="px-4 pt-4 pb-2 text-[11px] font-bold text-secondary-400 uppercase tracking-wider">Reports & Analytics</li>
-                    <li>
-                        <a href="<?= $base ?>/admin/reports/visitors" class="<?= $navItemClass('/admin/reports/visitors', true) ?> justify-between">
-                            <div class="flex items-center">
-                                <ion-icon name="analytics-outline" class="text-lg mr-3 text-emerald-600"></ion-icon>
-                                <span class="font-medium">Visitor Report</span>
-                            </div>
-                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Real-time Tracking"></span>
+                        <a href="<?= $base ?>/admin/orders/create" class="<?= $subLinkClass('/admin/orders/create', true) ?> text-primary-700 font-bold">+ নতুন অর্ডার (POS)</a>
+                        <a href="<?= $base ?>/admin/orders/incomplete" class="<?= $subLinkClass('/admin/orders/incomplete', true) ?> justify-between">
+                            <span>Incomplete Orders</span>
+                            <span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-black">Live</span>
                         </a>
-                    </li>
-                    <li>
-                        <a href="<?= $base ?>/admin/reports/sales" class="<?= $navItemClass('/admin/reports/sales', true) ?>">
-                            <ion-icon name="bar-chart-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                            <span class="font-medium">Sales Report</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="<?= $base ?>/admin/reports/stock" class="<?= $navItemClass('/admin/reports/stock', true) ?>">
-                            <ion-icon name="alert-circle-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                            <span class="font-medium">Stock Alert</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="<?= $base ?>/admin/accounts" class="<?= $navItemClass('/admin/accounts', false) ?>">
-                            <ion-icon name="wallet-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                            <span class="font-medium">Accounts Ledger</span>
-                        </a>
-                    </li>
-                <?php endif; ?>
-
-                <!-- HR & Employees Section -->
-                <?php if (\Core\Auth::can('hr') || \Core\Auth::can('payroll')): ?>
-                    <li class="px-4 pt-4 pb-2 text-[11px] font-bold text-secondary-400 uppercase tracking-wider">HR & Payroll</li>
-                    
-                    <?php if (\Core\Auth::can('hr')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/hr/employees" class="<?= $navItemClass('/admin/hr/employees', false) ?>">
-                                <ion-icon name="people-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Employees</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/hr/attendance" class="<?= $navItemClass('/admin/hr/attendance', true, true) ?>">
-                                <ion-icon name="calendar-outline" class="text-base mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Daily Attendance</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/hr/leaves" class="<?= $navItemClass('/admin/hr/leaves', true, true) ?>">
-                                <ion-icon name="airplane-outline" class="text-base mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Leave Requests</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/hr/departments" class="<?= $navItemClass('/admin/hr/departments', true, true) ?>">
-                                <ion-icon name="business-outline" class="text-base mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Departments</span>
-                            </a>
-                        </li>
+                        <a href="<?= $base ?>/admin/orders/packaging" class="<?= $subLinkClass('/admin/orders/packaging', true) ?>">Packaging List</a>
+                        <a href="<?= $base ?>/admin/orders/returns" class="<?= $subLinkClass('/admin/orders/returns', true) ?>">Returns & Damages</a>
                     <?php endif; ?>
-
-                    <?php if (\Core\Auth::can('payroll')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/payroll" class="<?= $navItemClass('/admin/payroll', false) ?>">
-                                <ion-icon name="wallet-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Payroll & Salary</span>
-                            </a>
-                        </li>
+                    <?php if (\Core\Auth::can('delivery_men')): ?>
+                        <a href="<?= $base ?>/admin/delivery-men" class="<?= $subLinkClass('/admin/delivery-men', false) ?>">Delivery Men (রাইডার)</a>
+                        <a href="<?= $base ?>/admin/delivery-men/allocation" class="<?= $subLinkClass('/admin/delivery-men/allocation', true) ?>">Area Allocations</a>
                     <?php endif; ?>
-                <?php endif; ?>
+                </div>
+            </div>
+            <?php endif; ?>
 
-                <!-- Administration & Access Control Section -->
-                <?php if (\Core\Auth::can('users') || \Core\Auth::can('settings')): ?>
-                    <li class="px-4 pt-4 pb-2 text-[11px] font-bold text-secondary-400 uppercase tracking-wider">Administration</li>
-                    
-                    <?php if (\Core\Auth::can('users')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/users" class="<?= $navItemClass('/admin/users', false) ?>">
-                                <ion-icon name="shield-checkmark-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">User Access Control</span>
-                            </a>
-                        </li>
+            <!-- Collapsible Group 2: Products & Inventory -->
+            <?php if (\Core\Auth::can('products') || \Core\Auth::can('categories_brands') || \Core\Auth::can('vendors_purchases')): ?>
+            <div class="sidebar-group">
+                <button type="button" onclick="toggleSidebarGroup(this)" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-secondary-700 hover:bg-secondary-50 transition-colors cursor-pointer">
+                    <span class="flex items-center gap-2">
+                        <ion-icon name="cube-outline" class="text-base text-emerald-600"></ion-icon>
+                        <span>প্রোডাক্ট ও স্টক</span>
+                    </span>
+                    <ion-icon name="chevron-down-outline" class="sidebar-chevron text-sm text-secondary-400 transition-transform duration-200 <?= $openProductsGroup ? 'rotate-180' : '' ?>"></ion-icon>
+                </button>
+                <div class="sidebar-group-body pl-4 pr-1 pt-1 space-y-0.5 <?= $openProductsGroup ? '' : 'hidden' ?>">
+                    <?php if (\Core\Auth::can('products')): ?>
+                        <a href="<?= $base ?>/admin/products" class="<?= $subLinkClass('/admin/products', true) ?>">All Products</a>
+                        <a href="<?= $base ?>/admin/products/dashboard" class="<?= $subLinkClass('/admin/products/dashboard', true) ?>">Product Dashboard</a>
+                        <a href="<?= $base ?>/admin/products/procurement" class="<?= $subLinkClass('/admin/products/procurement', true) ?>">Procurement List</a>
+                        <a href="<?= $base ?>/admin/products/availability" class="<?= $subLinkClass('/admin/products/availability', true) ?>">Availability</a>
+                        <a href="<?= $base ?>/admin/products/verification" class="<?= $subLinkClass('/admin/products/verification', true) ?>">Verification</a>
+                        <a href="<?= $base ?>/admin/products/bulk-import" class="<?= $subLinkClass('/admin/products/bulk-import', true) ?>">Bulk Import (CSV)</a>
+                        <a href="<?= $base ?>/admin/products/image-finder" class="<?= $subLinkClass('/admin/products/image-finder', true) ?>">Auto Image Finder</a>
+                        <a href="<?= $base ?>/admin/products/shwapno-importer" class="<?= $subLinkClass('/admin/products/shwapno-importer', true) ?>">Shwapno Scraper</a>
                     <?php endif; ?>
-
-                    <?php if (\Core\Auth::can('notifications') || \Core\Auth::can('settings')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/notifications" class="<?= $navItemClass('/admin/notifications', false) ?> justify-between">
-                                <div class="flex items-center">
-                                    <ion-icon name="notifications-outline" class="text-lg mr-3 text-amber-500 group-hover:text-amber-600"></ion-icon>
-                                    <span class="font-bold text-secondary-900">পুশ নোটিফিকেশন</span>
-                                </div>
-                                <span class="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">App Push</span>
-                            </a>
-                        </li>
+                    <?php if (\Core\Auth::can('categories_brands')): ?>
+                        <a href="<?= $base ?>/admin/categories" class="<?= $subLinkClass('/admin/categories', false) ?>">Categories</a>
+                        <a href="<?= $base ?>/admin/brands" class="<?= $subLinkClass('/admin/brands', false) ?>">Brands</a>
                     <?php endif; ?>
+                    <?php if (\Core\Auth::can('vendors_purchases')): ?>
+                        <a href="<?= $base ?>/admin/purchases" class="<?= $subLinkClass('/admin/purchases', false) ?>">Stock In (Purchases)</a>
+                        <a href="<?= $base ?>/admin/vendors" class="<?= $subLinkClass('/admin/vendors', false) ?>">Suppliers</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <?php endif; ?>
 
+            <!-- Collapsible Group 3: Marketing & Tracking -->
+            <?php if (\Core\Auth::can('settings') || \Core\Auth::can('notifications')): ?>
+            <div class="sidebar-group">
+                <button type="button" onclick="toggleSidebarGroup(this)" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-secondary-700 hover:bg-secondary-50 transition-colors cursor-pointer">
+                    <span class="flex items-center gap-2">
+                        <ion-icon name="megaphone-outline" class="text-base text-blue-600"></ion-icon>
+                        <span>মার্কেটিং ও ট্র্যাকিং</span>
+                    </span>
+                    <ion-icon name="chevron-down-outline" class="sidebar-chevron text-sm text-secondary-400 transition-transform duration-200 <?= $openMarketingGroup ? 'rotate-180' : '' ?>"></ion-icon>
+                </button>
+                <div class="sidebar-group-body pl-4 pr-1 pt-1 space-y-0.5 <?= $openMarketingGroup ? '' : 'hidden' ?>">
                     <?php if (\Core\Auth::can('settings')): ?>
-                        <li>
-                            <a href="<?= $base ?>/admin/marketing/coupons" class="<?= $navItemClass('/admin/marketing/coupons', false) ?> justify-between">
-                                <div class="flex items-center">
-                                    <ion-icon name="ticket-outline" class="text-lg mr-3 text-emerald-600 group-hover:text-emerald-700"></ion-icon>
-                                    <span class="font-bold text-secondary-900">কুপন ও ডিসকাউন্ট</span>
-                                </div>
-                                <span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">Coupons</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/landing-pages" class="<?= $navItemClass('/admin/landing-pages', true) ?> justify-between">
-                                <div class="flex items-center">
-                                    <ion-icon name="rocket-outline" class="text-lg mr-3 text-emerald-600 group-hover:text-emerald-700"></ion-icon>
-                                    <span class="font-bold text-secondary-900">ল্যান্ডিং পেজ বিল্ডার</span>
-                                </div>
-                                <span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">FB Ads</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/landing-pages/pixel-logs" class="<?= $navItemClass('/admin/landing-pages/pixel-logs', true, true) ?> justify-between">
-                                <div class="flex items-center">
-                                    <ion-icon name="pulse-outline" class="text-base mr-3 text-indigo-600 group-hover:text-indigo-700"></ion-icon>
-                                    <span class="font-medium">পিক্সেল ট্র্যাকিং মনিটর</span>
-                                </div>
-                                <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" title="Live Pixel Logs"></span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/marketing" class="<?= $navItemClass('/admin/marketing', false) ?> justify-between">
-                                <div class="flex items-center">
-                                    <ion-icon name="logo-facebook" class="text-lg mr-3 text-blue-600 group-hover:text-blue-700"></ion-icon>
-                                    <span class="font-bold text-secondary-900">Facebook Marketing</span>
-                                </div>
-                                <span class="px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-black">Daily 3</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/ecommerce-settings" class="<?= $navItemClass('/admin/ecommerce-settings', false) ?>">
-                                <ion-icon name="storefront-outline" class="text-lg mr-3 group-hover:text-emerald-600"></ion-icon>
-                                <span class="font-medium">E-Commerce Config</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="<?= $base ?>/admin/ecommerce-settings?tab=marketing" class="<?= $navItemClass('/admin/ecommerce-settings?tab=marketing', false) ?>">
-                                <ion-icon name="megaphone-outline" class="text-lg mr-3 group-hover:text-blue-600"></ion-icon>
-                                <span class="font-medium">মার্কেটিং ও ট্র্যাকিং</span>
-                            </a>
-                        </li>
+                        <a href="<?= $base ?>/admin/landing-pages/pixel-logs" class="<?= $subLinkClass('/admin/landing-pages/pixel-logs', true) ?> justify-between">
+                            <span>পিক্সেল ট্র্যাকিং মনিটর</span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+                        </a>
+                        <a href="<?= $base ?>/admin/landing-pages/callbacks" class="<?= $subLinkClass('/admin/landing-pages/callbacks', true) ?>">কলব্যাক / রি-অর্ডার</a>
+                        <a href="<?= $base ?>/admin/marketing/coupons" class="<?= $subLinkClass('/admin/marketing/coupons', false) ?>">কুপন ও ডিসকাউন্ট</a>
+                        <a href="<?= $base ?>/admin/marketing" class="<?= $subLinkClass('/admin/marketing', true) ?>">Facebook Marketing</a>
+                        <a href="<?= $base ?>/admin/ecommerce-settings?tab=marketing" class="<?= $subLinkClass('/admin/ecommerce-settings?tab=marketing', false) ?>">Pixel & CAPI সেটিংস</a>
                     <?php endif; ?>
-                <?php endif; ?>
-            </ul>
+                    <?php if (\Core\Auth::can('notifications') || \Core\Auth::can('settings')): ?>
+                        <a href="<?= $base ?>/admin/notifications" class="<?= $subLinkClass('/admin/notifications', false) ?>">পুশ নোটিফিকেশন</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <!-- Collapsible Group 4: Customers & Locations -->
+            <?php if (\Core\Auth::can('customers') || \Core\Auth::can('agents') || \Core\Auth::can('locations')): ?>
+            <div class="sidebar-group">
+                <button type="button" onclick="toggleSidebarGroup(this)" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-secondary-700 hover:bg-secondary-50 transition-colors cursor-pointer">
+                    <span class="flex items-center gap-2">
+                        <ion-icon name="people-outline" class="text-base text-teal-600"></ion-icon>
+                        <span>কাস্টমার ও এলাকা</span>
+                    </span>
+                    <ion-icon name="chevron-down-outline" class="sidebar-chevron text-sm text-secondary-400 transition-transform duration-200 <?= $openCustomersGroup ? 'rotate-180' : '' ?>"></ion-icon>
+                </button>
+                <div class="sidebar-group-body pl-4 pr-1 pt-1 space-y-0.5 <?= $openCustomersGroup ? '' : 'hidden' ?>">
+                    <?php if (\Core\Auth::can('customers')): ?>
+                        <a href="<?= $base ?>/admin/customers" class="<?= $subLinkClass('/admin/customers', false) ?>">Customers (ক্রেতা)</a>
+                    <?php endif; ?>
+                    <?php if (\Core\Auth::can('agents')): ?>
+                        <a href="<?= $base ?>/admin/agents" class="<?= $subLinkClass('/admin/agents', false) ?>">Sales Agents (এজেন্ট)</a>
+                    <?php endif; ?>
+                    <?php if (\Core\Auth::can('locations')): ?>
+                        <a href="<?= $base ?>/admin/warehouses" class="<?= $subLinkClass('/admin/warehouses', false) ?>">Warehouses</a>
+                        <a href="<?= $base ?>/admin/areas" class="<?= $subLinkClass('/admin/areas', false) ?>">Unions (Areas)</a>
+                        <a href="<?= $base ?>/admin/zones" class="<?= $subLinkClass('/admin/zones', false) ?>">Zones</a>
+                        <a href="<?= $base ?>/admin/points" class="<?= $subLinkClass('/admin/points', false) ?>">Points</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <!-- Collapsible Group 5: Reports & Accounts -->
+            <?php if (\Core\Auth::can('reports')): ?>
+            <div class="sidebar-group">
+                <button type="button" onclick="toggleSidebarGroup(this)" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-secondary-700 hover:bg-secondary-50 transition-colors cursor-pointer">
+                    <span class="flex items-center gap-2">
+                        <ion-icon name="bar-chart-outline" class="text-base text-amber-600"></ion-icon>
+                        <span>রিপোর্ট ও হিসাব</span>
+                    </span>
+                    <ion-icon name="chevron-down-outline" class="sidebar-chevron text-sm text-secondary-400 transition-transform duration-200 <?= $openReportsGroup ? 'rotate-180' : '' ?>"></ion-icon>
+                </button>
+                <div class="sidebar-group-body pl-4 pr-1 pt-1 space-y-0.5 <?= $openReportsGroup ? '' : 'hidden' ?>">
+                    <a href="<?= $base ?>/admin/reports/visitors" class="<?= $subLinkClass('/admin/reports/visitors', true) ?>">Visitor Report</a>
+                    <a href="<?= $base ?>/admin/reports/sales" class="<?= $subLinkClass('/admin/reports/sales', true) ?>">Sales Report</a>
+                    <a href="<?= $base ?>/admin/reports/stock" class="<?= $subLinkClass('/admin/reports/stock', true) ?>">Stock Alert</a>
+                    <a href="<?= $base ?>/admin/accounts" class="<?= $subLinkClass('/admin/accounts', false) ?>">Accounts Ledger</a>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <!-- Collapsible Group 6: Settings, Users & HR -->
+            <?php if (\Core\Auth::can('settings') || \Core\Auth::can('users') || \Core\Auth::can('hr') || \Core\Auth::can('payroll')): ?>
+            <div class="sidebar-group">
+                <button type="button" onclick="toggleSidebarGroup(this)" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-secondary-700 hover:bg-secondary-50 transition-colors cursor-pointer">
+                    <span class="flex items-center gap-2">
+                        <ion-icon name="settings-outline" class="text-base text-slate-600"></ion-icon>
+                        <span>সেটিংস, ইউজার ও HR</span>
+                    </span>
+                    <ion-icon name="chevron-down-outline" class="sidebar-chevron text-sm text-secondary-400 transition-transform duration-200 <?= $openAdminGroup ? 'rotate-180' : '' ?>"></ion-icon>
+                </button>
+                <div class="sidebar-group-body pl-4 pr-1 pt-1 space-y-0.5 <?= $openAdminGroup ? '' : 'hidden' ?>">
+                    <?php if (\Core\Auth::can('settings')): ?>
+                        <a href="<?= $base ?>/admin/settings" class="<?= $subLinkClass('/admin/settings', true) ?>">General Settings</a>
+                        <a href="<?= $base ?>/admin/settings/panel-links" class="<?= $subLinkClass('/admin/settings/panel-links', true) ?>">🔗 প্যানেল লগইন লিংক</a>
+                        <a href="<?= $base ?>/admin/ecommerce-settings" class="<?= $subLinkClass('/admin/ecommerce-settings', true) ?>">E-Commerce Config</a>
+                    <?php endif; ?>
+                    <?php if (\Core\Auth::can('users')): ?>
+                        <a href="<?= $base ?>/admin/users" class="<?= $subLinkClass('/admin/users', false) ?>">User Access Control</a>
+                    <?php endif; ?>
+                    <?php if (\Core\Auth::can('hr')): ?>
+                        <a href="<?= $base ?>/admin/hr/employees" class="<?= $subLinkClass('/admin/hr/employees', false) ?>">Employees</a>
+                        <a href="<?= $base ?>/admin/hr/attendance" class="<?= $subLinkClass('/admin/hr/attendance', true) ?>">Daily Attendance</a>
+                        <a href="<?= $base ?>/admin/hr/leaves" class="<?= $subLinkClass('/admin/hr/leaves', true) ?>">Leave Requests</a>
+                        <a href="<?= $base ?>/admin/hr/departments" class="<?= $subLinkClass('/admin/hr/departments', true) ?>">Departments</a>
+                    <?php endif; ?>
+                    <?php if (\Core\Auth::can('payroll')): ?>
+                        <a href="<?= $base ?>/admin/payroll" class="<?= $subLinkClass('/admin/payroll', false) ?>">Payroll & Salary</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <?php endif; ?>
         </nav>
 
-        <div class="p-4 border-t border-secondary-100 space-y-1 bg-white">
-            <a href="<?= $base ?>/admin/profile" class="<?= $navItemClass('/admin/profile', false) ?>">
-                <ion-icon name="person-circle-outline" class="text-lg mr-2.5"></ion-icon>
+        <!-- Clean Compact Footer -->
+        <div class="p-3 border-t border-secondary-100 bg-white grid grid-cols-2 gap-2">
+            <a href="<?= $base ?>/admin/profile" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-secondary-50 hover:bg-secondary-100 text-secondary-700 text-xs font-bold transition-colors">
+                <ion-icon name="person-circle-outline" class="text-base"></ion-icon>
                 <span>Profile</span>
             </a>
-            <?php if (\Core\Auth::can('settings')): ?>
-                <a href="<?= $base ?>/admin/settings/panel-links" class="<?= $navItemClass('/admin/settings/panel-links', true) ?>">
-                    <ion-icon name="link-outline" class="text-lg mr-2.5 text-indigo-600"></ion-icon>
-                    <span>প্যানেল লগইন লিংক</span>
-                </a>
-                <a href="<?= $base ?>/admin/settings" class="<?= $navItemClass('/admin/settings', true) ?>">
-                    <ion-icon name="settings-outline" class="text-lg mr-2.5"></ion-icon>
-                    <span>Settings</span>
-                </a>
-            <?php endif; ?>
-            <a href="<?= $base ?>/logout" class="flex items-center px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 transition-colors text-sm font-medium">
-                <ion-icon name="log-out-outline" class="text-lg mr-2.5"></ion-icon>
+            <a href="<?= $base ?>/logout" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition-colors">
+                <ion-icon name="log-out-outline" class="text-base"></ion-icon>
                 <span>Logout</span>
             </a>
         </div>
+        <script>
+        function toggleSidebarGroup(btn) {
+            var body = btn.nextElementSibling;
+            var icon = btn.querySelector('.sidebar-chevron');
+            if (!body) return;
+            var willOpen = body.classList.contains('hidden');
+            // Accordion behavior: close other groups for a clutter-free sidebar
+            document.querySelectorAll('.sidebar-group-body').forEach(function(el) {
+                if (el !== body) el.classList.add('hidden');
+            });
+            document.querySelectorAll('.sidebar-chevron').forEach(function(ic) {
+                if (ic !== icon) ic.classList.remove('rotate-180');
+            });
+            body.classList.toggle('hidden', !willOpen);
+            if (icon) icon.classList.toggle('rotate-180', willOpen);
+        }
+        </script>
     </aside>
 
     <!-- Main Content -->

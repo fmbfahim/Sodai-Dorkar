@@ -303,6 +303,7 @@ $router->get('/admin/orders/create', 'OrderController@create');
 $router->get('/admin/orders/show', 'OrderController@show');
 $router->post('/admin/orders/store', 'OrderController@store');
 $router->post('/admin/orders/change-status', 'OrderController@changeStatus');
+$router->post('/admin/orders/assign-route', 'OrderController@assignRoute');
 $router->post('/admin/orders/bulk-receive-packaging', 'OrderController@bulkReceivePackaging');
 $router->get('/admin/orders/check-pending', 'OrderController@checkPending');
 $router->post('/admin/orders/assign', 'OrderController@assign');

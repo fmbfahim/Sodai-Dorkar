@@ -34,7 +34,7 @@ $colorStyles = [
             <span class="w-11 h-11 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-2xl shrink-0">🗺️</span>
             <div>
                 <h1 class="text-lg sm:text-xl font-extrabold text-slate-900">রুট ও স্মার্ট ডিসপ্যাচ বোর্ড (Route Dispatch)</h1>
-                <p class="text-xs text-slate-500 mt-0.5">ইউনিয়ন/জোন বাছাই ছাড়াই ঠিকানা দেখে ১ ক্লিকে বা অটো-কীওয়ার্ডে ৪ দিকে ৪ রাইডার অ্যাসাইন ও রুট শিট প্রিন্ট করুন।</p>
+                <p class="text-xs text-slate-500 mt-0.5">এখানে শুধুমাত্র কনফার্ম হওয়া অর্ডার দেখানো হয় (পেন্ডিং অর্ডার Orders পেজ থেকে রুট সিলেক্ট করে কনফার্ম করতে হবে)।</p>
             </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -126,8 +126,7 @@ $colorStyles = [
             <form method="GET" action="<?= $base ?>/admin/dispatch" class="flex items-center gap-2">
                 <input type="hidden" name="route_id" value="<?= htmlspecialchars((string)$routeFilter) ?>">
                 <select name="status" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">
-                    <option value="all" <?= $statusFilter === 'all' ? 'selected' : '' ?>>সব স্ট্যাটাস</option>
-                    <option value="pending" <?= $statusFilter === 'pending' ? 'selected' : '' ?>>Pending</option>
+                    <option value="all" <?= $statusFilter === 'all' ? 'selected' : '' ?>>সব কনফার্ম অর্ডার</option>
                     <option value="processing" <?= $statusFilter === 'processing' ? 'selected' : '' ?>>Processing</option>
                     <option value="packaging" <?= $statusFilter === 'packaging' ? 'selected' : '' ?>>Packaging</option>
                     <option value="dispatch" <?= $statusFilter === 'dispatch' ? 'selected' : '' ?>>Dispatch</option>

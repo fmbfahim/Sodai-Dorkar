@@ -28,6 +28,19 @@ class OrderController extends Controller {
             'status' => $currentStatus,
             'search' => $searchQuery,
         ]);
+
+        $routeModel = new \Models\DeliveryRoute();
+        $routes = $routeModel->all(true);
+
+        // Attach smart route suggestion for unassigned orders so confirming is 1-click fast
+        foreach ($orders as &$ord) {
+            if (empty($ord['delivery_route_id'])) {
+                $ord['suggested_route'] = \Models\DeliveryRoute::matchRouteForOrder($ord, $routes);
+            } else {
+                $ord['suggested_route'] = null;
+            }
+        }
+        unset($ord);
         
         $deliveryMen = $userModel->getByRole('delivery_man');
         $allocations = $allocationModel->getAll();
@@ -35,6 +48,7 @@ class OrderController extends Controller {
         return $this->view('admin/orders/index', [
             'title' => 'Orders', 
             'orders' => $orders,
+            'routes' => $routes,
             'currentStatus' => $currentStatus,
             'searchQuery' => $searchQuery,
             'deliveryMen' => $deliveryMen,
@@ -175,6 +189,7 @@ class OrderController extends Controller {
         $status   = strtolower(trim((string)($_POST['status'] ?? '')));
         $reason   = trim((string)($_POST['override_reason'] ?? ''));
         $isOverride = !empty($_POST['super_admin_override']);
+        $postedRouteId = !empty($_POST['delivery_route_id']) ? (int)$_POST['delivery_route_id'] : 0;
         $redirect = $_POST['redirect'] ?? $_SERVER['HTTP_REFERER'] ?? '/admin/orders';
 
         $allowedStatuses = ['pending', 'processing', 'packaging', 'picking', 'dispatch', 'out_for_delivery', 'delivered', 'cancelled', 'returned'];
@@ -188,6 +203,21 @@ class OrderController extends Controller {
         $order = $orderModel->find($order_id);
         if (!$order) {
             $_SESSION['error'] = 'অর্ডারটি খুঁজে পাওয়া যায়নি।';
+            $this->redirect($redirect);
+            exit;
+        }
+
+        // If a Delivery Route was selected right alongside Confirm / Status Change, save it first!
+        $routeModel = new \Models\DeliveryRoute();
+        $effectiveRouteId = $postedRouteId > 0 ? $postedRouteId : (int)($order['delivery_route_id'] ?? 0);
+        if ($postedRouteId > 0 && $postedRouteId !== (int)($order['delivery_route_id'] ?? 0)) {
+            $routeModel->assignOrderToRoute($order_id, $postedRouteId, null, false);
+        }
+
+        // MANDATORY ROUTE GUARD: Order CANNOT enter packaging, picking, dispatch or out_for_delivery without a Delivery Route!
+        $routeRequiredStatuses = ['packaging', 'picking', 'dispatch', 'out_for_delivery'];
+        if (in_array($status, $routeRequiredStatuses, true) && $effectiveRouteId <= 0) {
+            $_SESSION['error'] = "⚠️ অর্ডার #{$order_id}-এ ডেলিভারি রুট সিলেক্ট করা হয়নি! ডেলিভারি রুট সেট না করে অর্ডারটি প্যাকেজিং বা ডিসপ্যাচে পাঠানো যাবে না।";
             $this->redirect($redirect);
             exit;
         }
@@ -242,6 +272,30 @@ class OrderController extends Controller {
         exit;
     }
 
+    /**
+     * Set or update an order's Delivery Route from Order List or Order Detail page (before dispatch)
+     */
+    public function assignRoute() {
+        $orderId  = (int)($_POST['order_id'] ?? 0);
+        $routeId  = !empty($_POST['delivery_route_id']) ? (int)$_POST['delivery_route_id'] : null;
+        $redirect = $_POST['redirect'] ?? $_SERVER['HTTP_REFERER'] ?? '/admin/orders';
+
+        if ($orderId > 0) {
+            $routeModel = new \Models\DeliveryRoute();
+            $routeModel->assignOrderToRoute($orderId, $routeId, null, false);
+            if ($routeId) {
+                $r = $routeModel->find($routeId);
+                $rLabel = $r ? ($r['route_code'] . ' — ' . $r['name']) : "#{$routeId}";
+                $_SESSION['success'] = "🗺️ অর্ডার #{$orderId}-এর ডেলিভারি রুট সেট করা হয়েছে: {$rLabel}";
+            } else {
+                $_SESSION['success'] = "অর্ডার #{$orderId}-এর ডেলিভারি রুট সরানো হয়েছে।";
+            }
+        }
+
+        $this->redirect($redirect);
+        exit;
+    }
+
     public function show() {
         $id = $_GET['id'] ?? null;
         if (!$id) {
@@ -259,6 +313,12 @@ class OrderController extends Controller {
 
         $userModel = new \Models\User();
         $deliveryMen = $userModel->getByRole('delivery_man');
+
+        $routeModel = new \Models\DeliveryRoute();
+        $routes = $routeModel->all(true);
+        $suggestedRoute = empty($order['delivery_route_id'])
+            ? \Models\DeliveryRoute::matchRouteForOrder($order, $routes)
+            : null;
         
         $trackingHistory = $orderModel->getTrackingHistory($id);
 
@@ -266,6 +326,8 @@ class OrderController extends Controller {
             'title' => 'Invoice #' . $order['id'], 
             'order' => $order,
             'deliveryMen' => $deliveryMen,
+            'routes' => $routes,
+            'suggestedRoute' => $suggestedRoute,
             'trackingHistory' => $trackingHistory
         ]);
     }

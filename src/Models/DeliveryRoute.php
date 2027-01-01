@@ -277,7 +277,7 @@ class DeliveryRoute
             LEFT JOIN zones z ON o.zone_id = z.id
             LEFT JOIN users u ON o.delivery_man_id = u.id
             LEFT JOIN delivery_routes dr ON o.delivery_route_id = dr.id
-            WHERE LOWER(COALESCE(o.status, 'pending')) NOT IN ('delivered', 'cancelled', 'returned')
+            WHERE LOWER(COALESCE(o.status, 'pending')) NOT IN ('pending', 'delivered', 'cancelled', 'returned')
         ";
         $params = [];
 

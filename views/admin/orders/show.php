@@ -13,6 +13,17 @@ $base = (strpos($_SERVER['REQUEST_URI'] ?? '', '/sodai-dorkar/public') !== false
         </button>
     </div>
 <?php endif; ?>
+<?php if (!empty($_SESSION['error'])): ?>
+    <div class="max-w-4xl mx-auto mb-4 bg-rose-50 border border-rose-300 text-rose-800 px-4 py-3 rounded-2xl flex items-center justify-between text-sm shadow-sm print:hidden">
+        <div class="flex items-center gap-2">
+            <ion-icon name="alert-circle" class="text-xl text-rose-600"></ion-icon>
+            <span class="font-bold"><?php echo htmlspecialchars($_SESSION['error']); unset($_SESSION['error']); ?></span>
+        </div>
+        <button onclick="this.parentElement.remove()" class="text-rose-500 hover:text-rose-700 cursor-pointer">
+            <ion-icon name="close" class="text-lg"></ion-icon>
+        </button>
+    </div>
+<?php endif; ?>
 
 <div class="max-w-4xl mx-auto bg-white rounded-xl shadow-sm border border-secondary-100 overflow-hidden" id="invoice">
     <!-- Header -->
@@ -51,29 +62,55 @@ $base = (strpos($_SERVER['REQUEST_URI'] ?? '', '/sodai-dorkar/public') !== false
                     <?php echo $displayStatus; ?>
                 </span>
                 
-                <!-- Action Buttons -->
+                <!-- Action Buttons (Mandatory Route Selection Before Packaging / Dispatch!) -->
+                <?php
+                    $curOrderRouteId = (int)($order['delivery_route_id'] ?? 0);
+                    $suggOrderRoute  = $suggestedRoute ?? null;
+                    $preSelOrderRoute = $curOrderRouteId > 0 ? $curOrderRouteId : (int)($suggOrderRoute['route']['id'] ?? 0);
+                ?>
                 <?php if ($st === 'processing' || $st === 'pending'): ?>
-                    <div class="flex items-center justify-end gap-2 mt-2 print:hidden">
-                        <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline">
+                    <div class="flex flex-col items-end gap-2 mt-2 print:hidden">
+                        <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="flex flex-wrap items-center justify-end gap-2">
                             <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
                             <input type="hidden" name="order_id" value="<?php echo $order['id']; ?>">
                             <input type="hidden" name="status" value="packaging">
-                            <button type="submit" class="text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-2 rounded-lg shadow-sm transition-colors">Confirm Order</button>
+                            <input type="hidden" name="redirect" value="<?= $base ?>/admin/orders/show?id=<?php echo $order['id']; ?>">
+                            <select name="delivery_route_id" required class="text-xs font-bold border <?= $preSelOrderRoute > 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-rose-300 bg-rose-50 text-rose-900' ?> rounded-lg px-2.5 py-2 focus:outline-none">
+                                <option value="">-- ডেলিভারি রুট বাছুন * --</option>
+                                <?php foreach (($routes ?? []) as $rt): ?>
+                                    <option value="<?= (int)$rt['id'] ?>" <?= $preSelOrderRoute === (int)$rt['id'] ? 'selected' : '' ?>>
+                                        <?= ($curOrderRouteId === 0 && $preSelOrderRoute === (int)$rt['id']) ? '✨ ' : '' ?><?= htmlspecialchars($rt['route_code'] . ' — ' . $rt['name']) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <button type="submit" class="text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg shadow-sm transition-colors cursor-pointer">✓ Confirm & Packaging</button>
                         </form>
                         <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline" onsubmit="return confirm('Cancel this order?');">
                             <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
                             <input type="hidden" name="order_id" value="<?php echo $order['id']; ?>">
                             <input type="hidden" name="status" value="cancelled">
-                            <button type="submit" class="text-xs font-bold bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-lg shadow-sm transition-colors">Cancel</button>
+                            <input type="hidden" name="redirect" value="<?= $base ?>/admin/orders/show?id=<?php echo $order['id']; ?>">
+                            <button type="submit" class="text-xs font-bold bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg shadow-sm transition-colors cursor-pointer">Cancel Order</button>
                         </form>
                     </div>
                 <?php elseif ($st === 'packaging'): ?>
                     <div class="flex items-center justify-end gap-2 mt-2 print:hidden">
-                        <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline">
+                        <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline-flex flex-wrap items-center justify-end gap-2">
                             <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
                             <input type="hidden" name="order_id" value="<?php echo $order['id']; ?>">
                             <input type="hidden" name="status" value="dispatch">
-                            <button type="submit" class="text-xs font-bold bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-2 rounded-lg shadow-sm transition-colors">Send to Dispatch</button>
+                            <input type="hidden" name="redirect" value="<?= $base ?>/admin/orders/show?id=<?php echo $order['id']; ?>">
+                            <?php if ($curOrderRouteId <= 0): ?>
+                                <select name="delivery_route_id" required class="text-xs font-bold border border-rose-300 bg-rose-50 text-rose-900 rounded-lg px-2.5 py-2">
+                                    <option value="">-- রুট বাছুন * --</option>
+                                    <?php foreach (($routes ?? []) as $rt): ?>
+                                        <option value="<?= (int)$rt['id'] ?>" <?= $preSelOrderRoute === (int)$rt['id'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($rt['route_code'] . ' — ' . $rt['name']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php endif; ?>
+                            <button type="submit" class="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-lg shadow-sm transition-colors cursor-pointer">Send to Dispatch</button>
                         </form>
                     </div>
                 <?php elseif ($st === 'cancelled'): ?>
@@ -141,7 +178,37 @@ $base = (strpos($_SERVER['REQUEST_URI'] ?? '', '/sodai-dorkar/public') !== false
         <div class="text-right md:text-right">
              <h3 class="text-xs font-bold text-secondary-400 uppercase tracking-wider mb-3">Order Details</h3>
              <div class="text-secondary-600 text-sm"><span class="font-medium">Date:</span> <?php echo date('M d, Y h:i A', strtotime($order['created_at'])); ?></div>
-             <div class="text-secondary-600 text-sm mt-1 flex items-center justify-end gap-2">
+
+             <!-- Delivery Route Selector (Can be set/updated anytime before dispatch!) -->
+             <div class="text-secondary-600 text-sm mt-2 flex items-center justify-end gap-2 flex-wrap">
+                 <span class="font-medium">🗺️ ডেলিভারি রুট:</span>
+                 <?php if (!in_array($st, ['delivered', 'cancelled', 'returned'], true) && !empty($routes)): ?>
+                     <form action="<?= $base ?>/admin/orders/assign-route" method="POST" class="inline-flex items-center gap-1.5 print:hidden">
+                         <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
+                         <input type="hidden" name="order_id" value="<?php echo $order['id']; ?>">
+                         <input type="hidden" name="redirect" value="<?= $base ?>/admin/orders/show?id=<?php echo $order['id']; ?>">
+                         <select name="delivery_route_id" class="text-xs font-bold border <?= $curOrderRouteId > 0 ? 'border-indigo-300 bg-indigo-50 text-indigo-900' : 'border-rose-300 bg-rose-50 text-rose-900' ?> rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer">
+                             <option value="">-- রুট সিলেক্ট করুন --</option>
+                             <?php foreach ($routes as $rt): ?>
+                                 <option value="<?= (int)$rt['id'] ?>" <?= $curOrderRouteId === (int)$rt['id'] ? 'selected' : '' ?>>
+                                     <?= htmlspecialchars($rt['route_code'] . ' — ' . $rt['name']) ?><?= !empty($rt['rider_name']) ? (' (' . htmlspecialchars($rt['rider_name']) . ')') : '' ?>
+                                 </option>
+                             <?php endforeach; ?>
+                         </select>
+                         <button type="submit" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">সেভ</button>
+                     </form>
+                     <?php if ($curOrderRouteId <= 0 && !empty($suggOrderRoute)): ?>
+                         <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full print:hidden">
+                             ✨ সাজেশন: <?= htmlspecialchars($suggOrderRoute['route']['route_code']) ?>
+                         </span>
+                     <?php endif; ?>
+                 <?php endif; ?>
+                 <span class="font-bold text-indigo-800 <?= (!in_array($st, ['delivered', 'cancelled', 'returned'], true) && !empty($routes)) ? 'hidden print:inline' : '' ?>">
+                     <?= !empty($order['route_code']) ? htmlspecialchars($order['route_code'] . ' — ' . $order['route_name']) : 'রুট নির্ধারিত নয়' ?>
+                 </span>
+             </div>
+
+             <div class="text-secondary-600 text-sm mt-2 flex items-center justify-end gap-2">
                  <span class="font-medium">Delivery:</span>
                  <?php if ($order['status'] !== 'delivered' && $order['status'] !== 'cancelled' && !empty($deliveryMen)): ?>
                      <form action="<?= $base ?>/admin/orders/assign" method="POST" class="inline-flex items-center gap-1">

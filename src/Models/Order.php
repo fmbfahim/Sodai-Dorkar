@@ -22,6 +22,10 @@ class Order {
         if ($ensured) return;
         $ensured = true;
 
+        if (class_exists('\Models\DeliveryRoute')) {
+            \Models\DeliveryRoute::ensureSchema($this->db);
+        }
+
         \Core\Cache::runSchemaOnce('order_items_decimal_v1', function () {
             $stmt = $this->db->query("SHOW COLUMNS FROM order_items");
             $cols = $stmt->fetchAll(\PDO::FETCH_ASSOC);
@@ -57,12 +61,16 @@ class Order {
                        customers.address_details as customer_address,
                        users.name as agent_name, 
                        dm.name as delivery_man_name,
-                       areas.name as area_name
+                       areas.name as area_name,
+                       dr.route_code as route_code,
+                       dr.name as route_name,
+                       dr.color as route_color
                 FROM orders 
                 JOIN customers ON orders.customer_id = customers.id
                 LEFT JOIN users ON orders.agent_id = users.id
                 LEFT JOIN users as dm ON orders.delivery_man_id = dm.id
                 LEFT JOIN areas ON orders.area_id = areas.id
+                LEFT JOIN delivery_routes dr ON orders.delivery_route_id = dr.id
                 WHERE 1=1";
         $params = [];
 
@@ -538,12 +546,18 @@ class Order {
                                          customers.longitude as customer_lng,
                                          a.name as area_name,
                                          z.name as zone_name,
-                                         p.name as point_name
+                                         p.name as point_name,
+                                         dm.name as delivery_man_name,
+                                         dr.route_code as route_code,
+                                         dr.name as route_name,
+                                         dr.color as route_color
                                   FROM orders 
                                   JOIN customers ON orders.customer_id = customers.id 
                                   LEFT JOIN areas a ON COALESCE(orders.area_id, customers.area_id) = a.id
                                   LEFT JOIN zones z ON COALESCE(orders.zone_id, customers.zone_id) = z.id
                                   LEFT JOIN points p ON COALESCE(orders.point_id, customers.point_id) = p.id
+                                  LEFT JOIN users dm ON orders.delivery_man_id = dm.id
+                                  LEFT JOIN delivery_routes dr ON orders.delivery_route_id = dr.id
                                   WHERE orders.id = :id", ['id' => $id]);
         $order = $stmt->fetch();
         

@@ -131,10 +131,15 @@ class DispatchController extends Controller {
         $markOut = !empty($_POST['mark_out_for_delivery']);
 
         if ($orderId > 0) {
-            (new DeliveryRoute())->assignOrderToRoute($orderId, $routeId, null, $markOut);
-            $_SESSION['success'] = $routeId
-                ? "অর্ডার #{$orderId} সফলভাবে রুটে ও রাইডারের নামে অ্যাসাইন হয়েছে।"
-                : "অর্ডার #{$orderId} এর রুট সরানো হয়েছে।";
+            $order = (new Order())->find($orderId);
+            if ($order && strtolower(trim((string)($order['status'] ?? 'pending'))) === 'pending') {
+                $_SESSION['error'] = "পেন্ডিং অর্ডার (#{$orderId}) ডিসপ্যাচ বোর্ড থেকে পরিবর্তন করা যাবে না। প্রথমে Orders পেজ থেকে রুট সিলেক্ট করে অর্ডারটি কনফার্ম করুন।";
+            } else {
+                (new DeliveryRoute())->assignOrderToRoute($orderId, $routeId, null, $markOut);
+                $_SESSION['success'] = $routeId
+                    ? "অর্ডার #{$orderId} সফলভাবে রুটে ও রাইডারের নামে অ্যাসাইন হয়েছে।"
+                    : "অর্ডার #{$orderId} এর রুট সরানো হয়েছে।";
+            }
         }
 
         $redirect = $_POST['redirect'] ?? ($_SERVER['HTTP_REFERER'] ?? ($this->base() . '/admin/dispatch'));
@@ -215,6 +220,21 @@ class DispatchController extends Controller {
 
         $orderModel = new Order();
         $routeModel = new DeliveryRoute();
+
+        // Filter out any pending orders so pending orders can NEVER be dispatched or re-routed from Dispatch Board
+        $nonPendingIds = [];
+        foreach ($orderIds as $oid) {
+            $ord = $orderModel->find((int)$oid);
+            if ($ord && strtolower(trim((string)($ord['status'] ?? 'pending'))) !== 'pending') {
+                $nonPendingIds[] = (int)$oid;
+            }
+        }
+        if (empty($nonPendingIds)) {
+            $_SESSION['error'] = 'পেন্ডিং অর্ডার ডিসপ্যাচ বোর্ড থেকে প্রসেস করা যাবে না। প্রথমে Orders পেজ থেকে রুট সেট করে কনফার্ম করুন।';
+            header("Location: {$base}/admin/dispatch");
+            exit;
+        }
+        $orderIds = $nonPendingIds;
 
         if ($action === 'print_invoices') {
             $ids = implode(',', array_map('intval', $orderIds));

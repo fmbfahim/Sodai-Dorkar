@@ -190,27 +190,50 @@ try {
                                 <span class="<?php echo $statusColor; ?> px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide">
                                     <?php echo $displayStatus; ?>
                                 </span>
+                                <?php if (!empty($o['route_code'])): ?>
+                                    <div class="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-extrabold" title="<?= htmlspecialchars($o['route_name'] ?? '') ?>">
+                                        <span>🗺️ <?= htmlspecialchars($o['route_code']) ?></span>
+                                    </div>
+                                <?php elseif (!in_array($st, ['delivered', 'cancelled', 'returned'], true)): ?>
+                                    <div class="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                                        <span>⚠️ রুট সেট নেই</span>
+                                    </div>
+                                <?php endif; ?>
                             </td>
                             <td class="px-6 py-4 text-xs">
                                 <?php echo date('M d, Y', strtotime($o['created_at'])); ?> <br>
                                 <?php echo date('h:i A', strtotime($o['created_at'])); ?>
                             </td>
                             <td class="px-6 py-4 text-right">
-                                <?php if ($st === 'processing' || $st === 'pending'): ?>
-                                    <div class="flex items-center justify-end gap-1.5 mb-2">
-                                        <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline">
+                                <?php if ($st === 'processing' || $st === 'pending'):
+                                    $curRouteId = (int)($o['delivery_route_id'] ?? 0);
+                                    $suggRoute  = $o['suggested_route'] ?? null;
+                                    $preSelRouteId = $curRouteId > 0 ? $curRouteId : (int)($suggRoute['route']['id'] ?? 0);
+                                ?>
+                                    <div class="flex flex-col items-end gap-1.5 mb-2">
+                                        <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline-flex items-center gap-1 flex-wrap justify-end">
                                             <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
                                             <input type="hidden" name="order_id" value="<?php echo $o['id']; ?>">
                                             <input type="hidden" name="status" value="packaging">
-                                            <button type="submit" class="text-xs bg-emerald-500 hover:bg-emerald-600 text-white px-2 py-1 rounded shadow-sm cursor-pointer">Confirm</button>
+                                            <select name="delivery_route_id" required class="text-[11px] font-bold border <?= $preSelRouteId > 0 ? 'border-emerald-300 bg-emerald-50/50 text-emerald-900' : 'border-rose-300 bg-rose-50/50 text-rose-900' ?> rounded-lg px-2 py-1 focus:outline-none max-w-[140px]" title="অর্ডার কনফার্ম করতে ডেলিভারি রুট সিলেক্ট করুন">
+                                                <option value="">-- রুট বাছুন * --</option>
+                                                <?php foreach (($routes ?? []) as $rt): ?>
+                                                    <option value="<?= (int)$rt['id'] ?>" <?= $preSelRouteId === (int)$rt['id'] ? 'selected' : '' ?>>
+                                                        <?= ($curRouteId === 0 && $preSelRouteId === (int)$rt['id']) ? '✨ ' : '' ?><?= htmlspecialchars($rt['route_code'] . ' - ' . $rt['name']) ?>
+                                                    </option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                            <button type="submit" class="text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white px-2.5 py-1 rounded-lg shadow-sm cursor-pointer">Confirm</button>
                                         </form>
-                                        <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline" onsubmit="return confirm('অর্ডার #<?= (int)$o['id'] ?> ক্যানসেল করবেন?');">
-                                            <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
-                                            <input type="hidden" name="order_id" value="<?php echo $o['id']; ?>">
-                                            <input type="hidden" name="status" value="cancelled">
-                                            <button type="submit" class="text-xs bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded shadow-sm cursor-pointer">Cancel</button>
-                                        </form>
-                                        <a href="<?= $base ?>/admin/orders/edit?id=<?php echo $o['id']; ?>" class="text-xs bg-blue-500 hover:bg-blue-600 text-white px-2 py-1 rounded shadow-sm">Edit</a>
+                                        <div class="flex items-center justify-end gap-1.5">
+                                            <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline" onsubmit="return confirm('অর্ডার #<?= (int)$o['id'] ?> ক্যানসেল করবেন?');">
+                                                <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
+                                                <input type="hidden" name="order_id" value="<?php echo $o['id']; ?>">
+                                                <input type="hidden" name="status" value="cancelled">
+                                                <button type="submit" class="text-xs bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded shadow-sm cursor-pointer">Cancel</button>
+                                            </form>
+                                            <a href="<?= $base ?>/admin/orders/edit?id=<?php echo $o['id']; ?>" class="text-xs bg-blue-500 hover:bg-blue-600 text-white px-2 py-1 rounded shadow-sm">Edit</a>
+                                        </div>
                                     </div>
                                 <?php endif; ?>
 
