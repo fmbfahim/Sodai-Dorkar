@@ -50,8 +50,11 @@ class Order {
         });
     }
 
-    public function all() {
-        $sql = "SELECT orders.*, customers.name as customer_name, customers.phone as customer_phone,
+    public function all($filters = []) {
+        $sql = "SELECT orders.*,
+                       customers.name as customer_name,
+                       customers.phone as customer_phone,
+                       customers.address_details as customer_address,
                        users.name as agent_name, 
                        dm.name as delivery_man_name,
                        areas.name as area_name
@@ -60,8 +63,64 @@ class Order {
                 LEFT JOIN users ON orders.agent_id = users.id
                 LEFT JOIN users as dm ON orders.delivery_man_id = dm.id
                 LEFT JOIN areas ON orders.area_id = areas.id
-                ORDER BY orders.id DESC";
-        $stmt = $this->db->query($sql);
+                WHERE 1=1";
+        $params = [];
+
+        if (!empty($filters['status']) && strtolower(trim((string)$filters['status'])) !== 'all') {
+            $sql .= " AND LOWER(TRIM(orders.status)) = :status_filter";
+            $params['status_filter'] = strtolower(trim((string)$filters['status']));
+        }
+
+        if (!empty($filters['search'])) {
+            $raw = trim((string)$filters['search']);
+            $bn = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
+            $en = ['0','1','2','3','4','5','6','7','8','9'];
+            $norm = str_replace($bn, $en, $raw);
+            $idOnly = ltrim($norm, '#');
+            $digitsOnly = preg_replace('/\D/', '', $norm);
+
+            $conds = [
+                "customers.name LIKE :q_cname",
+                "customers.phone LIKE :q_cphone",
+                "orders.contact_number LIKE :q_ophone",
+                "orders.delivery_address LIKE :q_oaddr",
+                "customers.address_details LIKE :q_caddr",
+                "orders.admin_note LIKE :q_anote",
+                "orders.rider_note LIKE :q_rnote",
+                "EXISTS (SELECT 1 FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = orders.id AND (p.name LIKE :q_pname OR oi.unit_title LIKE :q_utitle))"
+            ];
+            $likeRaw  = '%' . $raw . '%';
+            $likeNorm = '%' . $norm . '%';
+            $params['q_cname']  = $likeRaw;
+            $params['q_cphone'] = $likeNorm;
+            $params['q_ophone'] = $likeNorm;
+            $params['q_oaddr']  = $likeRaw;
+            $params['q_caddr']  = $likeRaw;
+            $params['q_anote']  = $likeRaw;
+            $params['q_rnote']  = $likeRaw;
+            $params['q_pname']  = $likeRaw;
+            $params['q_utitle'] = $likeRaw;
+
+            if (ctype_digit($idOnly) && (int)$idOnly > 0) {
+                $conds[] = "orders.id = :q_oid";
+                $params['q_oid'] = (int)$idOnly;
+            }
+            if ($digitsOnly !== '' && strlen($digitsOnly) >= 4) {
+                $coreDigits = $digitsOnly;
+                if (str_starts_with($coreDigits, '8801') && strlen($coreDigits) >= 13) {
+                    $coreDigits = substr($coreDigits, 2);
+                }
+                $conds[] = "REPLACE(REPLACE(REPLACE(REPLACE(customers.phone, ' ', ''), '-', ''), '+', ''), '(', '') LIKE :q_pdigits";
+                $conds[] = "REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(orders.contact_number, ''), ' ', ''), '-', ''), '+', ''), '(', '') LIKE :q_odigits";
+                $params['q_pdigits'] = '%' . $coreDigits . '%';
+                $params['q_odigits'] = '%' . $coreDigits . '%';
+            }
+
+            $sql .= " AND (" . implode(' OR ', $conds) . ")";
+        }
+
+        $sql .= " ORDER BY orders.id DESC";
+        $stmt = $this->db->query($sql, $params);
         return $stmt->fetchAll();
     }
 
@@ -204,12 +263,19 @@ class Order {
         return $stmt->fetchAll();
     }
 
-    public function updateStatus($id, $status) {
-        $this->db->query("UPDATE orders SET status = :status, updated_at = NOW() WHERE id = :id", [
+    public function updateStatus($id, $status, $customLogMessage = null) {
+        $status = strtolower(trim((string)$status));
+        $sql = "UPDATE orders SET status = :status, updated_at = NOW()";
+        if (in_array($status, ['pending', 'processing'], true)) {
+            // Clear delivered_at if an order is reverted back to pending/processing
+            $sql .= ", delivered_at = NULL";
+        }
+        $sql .= " WHERE id = :id";
+        $this->db->query($sql, [
             'status' => $status,
             'id' => $id
         ]);
-        $msg = "Consignment status has been updated as " . ucfirst($status);
+        $msg = $customLogMessage ?: ("Consignment status has been updated as " . ucfirst(str_replace('_', ' ', $status)));
         $this->addTrackingLog($id, $status, $msg);
 
         // Send Realtime Order Status Push Notification to Customer
@@ -218,6 +284,25 @@ class Order {
             $pushModel->sendOrderStatusNotification((int)$id, $status, $msg);
         } catch (\Throwable $ex) {
             error_log("Order updateStatus notification error: " . $ex->getMessage());
+        }
+    }
+
+    /**
+     * Super Admin stock re-deduction helper when restoring a cancelled order back to active status
+     */
+    public function deductOrderStock($orderId) {
+        $stmtItems = $this->db->query("SELECT product_id, quantity, COALESCE(base_qty, 1) AS base_qty FROM order_items WHERE order_id = :id", ['id' => $orderId]);
+        $items = $stmtItems->fetchAll(\PDO::FETCH_ASSOC);
+        if ($items) {
+            $stmtDeduct = $this->db->getPDO()->prepare("UPDATE products SET stock_qty = stock_qty - :qty WHERE id = :id");
+            foreach ($items as $item) {
+                if (empty($item['product_id'])) continue;
+                $baseQty = floatval($item['base_qty']) > 0 ? floatval($item['base_qty']) : 1.0;
+                $stmtDeduct->execute([
+                    'qty' => floatval($item['quantity']) * $baseQty,
+                    'id'  => $item['product_id']
+                ]);
+            }
         }
     }
 
@@ -278,14 +363,16 @@ class Order {
     }
 
     public function restoreOrderStock($orderId) {
-        $stmtItems = $this->db->query("SELECT product_id, quantity FROM order_items WHERE order_id = :id", ['id' => $orderId]);
+        $stmtItems = $this->db->query("SELECT product_id, quantity, COALESCE(base_qty, 1) AS base_qty FROM order_items WHERE order_id = :id", ['id' => $orderId]);
         $items = $stmtItems->fetchAll(\PDO::FETCH_ASSOC);
         
         if ($items) {
             $stmtRestore = $this->db->getPDO()->prepare("UPDATE products SET stock_qty = stock_qty + :qty WHERE id = :id");
             foreach ($items as $item) {
+                if (empty($item['product_id'])) continue;
+                $baseQty = floatval($item['base_qty']) > 0 ? floatval($item['base_qty']) : 1.0;
                 $stmtRestore->execute([
-                    'qty' => $item['quantity'],
+                    'qty' => floatval($item['quantity']) * $baseQty,
                     'id' => $item['product_id']
                 ]);
             }

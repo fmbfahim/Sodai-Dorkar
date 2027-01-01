@@ -99,6 +99,46 @@ class LandingPage
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
             ");
         });
+
+        // Additive v2 schema: duplicate order guard columns + callback requests table (zero data loss)
+        Cache::runSchemaOnce('landing_pages_schema_v2', function () use ($db) {
+            $db = $db ?: self::makeDb();
+            $pdo = $db->getConnection();
+
+            try {
+                $existingCols = $db->query("SHOW COLUMNS FROM landing_pages")->fetchAll(\PDO::FETCH_COLUMN);
+                $addCols = [
+                    'duplicate_block_hours' => "ALTER TABLE landing_pages ADD COLUMN duplicate_block_hours INT NOT NULL DEFAULT 48 AFTER is_active",
+                    'whatsapp_phone'        => "ALTER TABLE landing_pages ADD COLUMN whatsapp_phone VARCHAR(40) DEFAULT '' AFTER hotline_phone",
+                    'delivery_notice_text'  => "ALTER TABLE landing_pages ADD COLUMN delivery_notice_text TEXT NULL AFTER thank_you_message",
+                ];
+                foreach ($addCols as $col => $alterSql) {
+                    if (!in_array($col, $existingCols, true)) {
+                        try {
+                            $pdo->exec($alterSql);
+                        } catch (\Throwable $e) {}
+                    }
+                }
+            } catch (\Throwable $e) {}
+
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS landing_page_callbacks (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    landing_page_id INT NULL,
+                    slug VARCHAR(160) DEFAULT '',
+                    existing_order_id INT NULL,
+                    customer_name VARCHAR(160) NOT NULL,
+                    customer_phone VARCHAR(40) NOT NULL,
+                    customer_address TEXT NULL,
+                    query_note TEXT NULL,
+                    status VARCHAR(30) NOT NULL DEFAULT 'pending',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX idx_lpcb_status (status, created_at),
+                    INDEX idx_lpcb_lp (landing_page_id, created_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
+        });
     }
 
     /**
@@ -222,21 +262,21 @@ class LandingPage
     {
         $sql = "
             INSERT INTO landing_pages (
-                title, slug, product_id, is_active, urgency_text, countdown_hours,
-                badge_text, hero_headline, hero_subheadline, cta_text, hotline_phone,
+                title, slug, product_id, is_active, duplicate_block_hours, urgency_text, countdown_hours,
+                badge_text, hero_headline, hero_subheadline, cta_text, hotline_phone, whatsapp_phone,
                 hero_images_json, hero_video_url, hero_video_thumbnail, hero_badge_left, hero_badge_right,
                 selection_mode, variants_json, cross_sells_json, benefits_json, reviews_json,
                 zone1_name, zone1_subtitle, zone1_default_fee,
                 zone2_name, zone2_subtitle, zone2_default_fee,
-                thank_you_title, thank_you_message, custom_pixel_id, theme_color
+                thank_you_title, thank_you_message, delivery_notice_text, custom_pixel_id, theme_color
             ) VALUES (
+                ?, ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?,
                 ?, ?, ?,
                 ?, ?, ?,
-                ?, ?, ?, ?
+                ?, ?, ?, ?, ?
             )
         ";
 
@@ -245,6 +285,7 @@ class LandingPage
             $data['slug'],
             !empty($data['product_id']) ? (int)$data['product_id'] : null,
             !empty($data['is_active']) ? 1 : 0,
+            isset($data['duplicate_block_hours']) ? (int)$data['duplicate_block_hours'] : 48,
             $data['urgency_text'] ?? '',
             (int)($data['countdown_hours'] ?? 4),
             $data['badge_text'] ?? '',
@@ -252,6 +293,7 @@ class LandingPage
             $data['hero_subheadline'] ?? '',
             $data['cta_text'] ?? 'এখনই অর্ডার করুন',
             $data['hotline_phone'] ?? '',
+            $data['whatsapp_phone'] ?? '',
             json_encode(array_values($data['hero_images'] ?? []), JSON_UNESCAPED_UNICODE),
             $data['hero_video_url'] ?? '',
             $data['hero_video_thumbnail'] ?? '',
@@ -270,6 +312,7 @@ class LandingPage
             (float)($data['zone2_default_fee'] ?? 80),
             $data['thank_you_title'] ?? 'আপনার অর্ডারটি সফলভাবে গ্রহণ করা হয়েছে!',
             $data['thank_you_message'] ?? 'আমাদের প্রতিনিধি খুব শীঘ্রই আপনাকে কল করে অর্ডারটি কনফার্ম করবেন।',
+            $data['delivery_notice_text'] ?? '',
             $data['custom_pixel_id'] ?? '',
             $data['theme_color'] ?? 'emerald',
         ]);
@@ -282,13 +325,13 @@ class LandingPage
     {
         $sql = "
             UPDATE landing_pages SET
-                title = ?, slug = ?, product_id = ?, is_active = ?, urgency_text = ?, countdown_hours = ?,
-                badge_text = ?, hero_headline = ?, hero_subheadline = ?, cta_text = ?, hotline_phone = ?,
+                title = ?, slug = ?, product_id = ?, is_active = ?, duplicate_block_hours = ?, urgency_text = ?, countdown_hours = ?,
+                badge_text = ?, hero_headline = ?, hero_subheadline = ?, cta_text = ?, hotline_phone = ?, whatsapp_phone = ?,
                 hero_images_json = ?, hero_video_url = ?, hero_video_thumbnail = ?, hero_badge_left = ?, hero_badge_right = ?,
                 selection_mode = ?, variants_json = ?, cross_sells_json = ?, benefits_json = ?, reviews_json = ?,
                 zone1_name = ?, zone1_subtitle = ?, zone1_default_fee = ?,
                 zone2_name = ?, zone2_subtitle = ?, zone2_default_fee = ?,
-                thank_you_title = ?, thank_you_message = ?, custom_pixel_id = ?, theme_color = ?
+                thank_you_title = ?, thank_you_message = ?, delivery_notice_text = ?, custom_pixel_id = ?, theme_color = ?
             WHERE id = ?
         ";
 
@@ -297,6 +340,7 @@ class LandingPage
             $data['slug'],
             !empty($data['product_id']) ? (int)$data['product_id'] : null,
             !empty($data['is_active']) ? 1 : 0,
+            isset($data['duplicate_block_hours']) ? (int)$data['duplicate_block_hours'] : 48,
             $data['urgency_text'] ?? '',
             (int)($data['countdown_hours'] ?? 4),
             $data['badge_text'] ?? '',
@@ -304,6 +348,7 @@ class LandingPage
             $data['hero_subheadline'] ?? '',
             $data['cta_text'] ?? 'এখনই অর্ডার করুন',
             $data['hotline_phone'] ?? '',
+            $data['whatsapp_phone'] ?? '',
             json_encode(array_values($data['hero_images'] ?? []), JSON_UNESCAPED_UNICODE),
             $data['hero_video_url'] ?? '',
             $data['hero_video_thumbnail'] ?? '',
@@ -322,6 +367,7 @@ class LandingPage
             (float)($data['zone2_default_fee'] ?? 80),
             $data['thank_you_title'] ?? 'আপনার অর্ডারটি সফলভাবে গ্রহণ করা হয়েছে!',
             $data['thank_you_message'] ?? 'আমাদের প্রতিনিধি খুব শীঘ্রই আপনাকে কল করে অর্ডারটি কনফার্ম করবেন।',
+            $data['delivery_notice_text'] ?? '',
             $data['custom_pixel_id'] ?? '',
             $data['theme_color'] ?? 'emerald',
             $id,
@@ -513,6 +559,105 @@ class LandingPage
         } else {
             $this->db->query("TRUNCATE TABLE landing_page_pixel_logs");
         }
+    }
+
+    /**
+     * Check if this customer (by phone) already placed a non-cancelled order for this SAME product / landing page
+     * within the last $hours (24h or 48h). Ordering a DIFFERENT product is always allowed!
+     */
+    public function findRecentOrderForProduct(string $corePhone, int $lpId, ?int $productId, string $slug, int $hours = 48): ?array
+    {
+        if ($hours <= 0 || $corePhone === '') {
+            return null;
+        }
+
+        $phoneLike = '%' . $corePhone;
+        $slugLike  = '%/lp/' . $slug . '%';
+
+        $productClause = "o.rider_note LIKE ?";
+        $params = [$hours, $phoneLike, $phoneLike, $slugLike];
+
+        if ($productId && $productId > 0) {
+            $productClause = "(o.rider_note LIKE ? OR EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.product_id = ?))";
+            $params[] = $productId;
+        }
+
+        $sql = "
+            SELECT o.id, o.status, o.total_amount, o.created_at
+            FROM orders o
+            LEFT JOIN customers c ON c.id = o.customer_id
+            WHERE o.created_at >= DATE_SUB(NOW(), INTERVAL ? HOUR)
+              AND LOWER(COALESCE(o.status, 'pending')) NOT IN ('cancelled', 'returned')
+              AND (
+                  REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(o.contact_number, ''), ' ', ''), '-', ''), '+', ''), '(', '') LIKE ?
+                  OR REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(c.phone, ''), ' ', ''), '-', ''), '+', ''), '(', '') LIKE ?
+              )
+              AND {$productClause}
+            ORDER BY o.id DESC
+            LIMIT 1
+        ";
+
+        try {
+            $row = $this->db->query($sql, $params)->fetch();
+            return $row ?: null;
+        } catch (\Throwable $e) {
+            error_log('findRecentOrderForProduct error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Save customer callback / re-order query submitted from duplicate-order guard card
+     */
+    public function createCallbackRequest(array $data): int
+    {
+        $this->db->query("
+            INSERT INTO landing_page_callbacks (
+                landing_page_id, slug, existing_order_id, customer_name, customer_phone, customer_address, query_note, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+        ", [
+            !empty($data['landing_page_id']) ? (int)$data['landing_page_id'] : null,
+            substr((string)($data['slug'] ?? ''), 0, 160),
+            !empty($data['existing_order_id']) ? (int)$data['existing_order_id'] : null,
+            substr(trim((string)($data['customer_name'] ?? '')), 0, 160),
+            substr(trim((string)($data['customer_phone'] ?? '')), 0, 40),
+            trim((string)($data['customer_address'] ?? '')),
+            trim((string)($data['query_note'] ?? '')),
+        ]);
+        return (int)$this->db->getConnection()->lastInsertId();
+    }
+
+    public function getCallbackRequests(?int $lpId = null, int $limit = 100): array
+    {
+        $where = $lpId ? 'WHERE cb.landing_page_id = ?' : '';
+        $params = $lpId ? [$lpId] : [];
+        $limit = max(1, min(300, $limit));
+        return $this->db->query("
+            SELECT cb.*, lp.title AS landing_page_title
+            FROM landing_page_callbacks cb
+            LEFT JOIN landing_pages lp ON lp.id = cb.landing_page_id
+            {$where}
+            ORDER BY cb.id DESC
+            LIMIT {$limit}
+        ", $params)->fetchAll();
+    }
+
+    public function countPendingCallbacks(): int
+    {
+        try {
+            $r = $this->db->query("SELECT COUNT(*) AS cnt FROM landing_page_callbacks WHERE status = 'pending'")->fetch();
+            return (int)($r['cnt'] ?? 0);
+        } catch (\Throwable $e) {
+            return 0;
+        }
+    }
+
+    public function updateCallbackStatus(int $id, string $status): void
+    {
+        if (!in_array($status, ['pending', 'called', 'resolved'], true)) {
+            return;
+        }
+        $this->db->query("UPDATE landing_page_callbacks SET status = ? WHERE id = ?", [$status, $id]);
     }
 
     /**

@@ -117,8 +117,25 @@ ob_start();
                 <input type="number" min="0" max="72" name="countdown_hours" value="<?= (int)($page['countdown_hours'] ?? 4) ?>" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm">
             </div>
             <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">হটলাইন নম্বর</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">হটলাইন / কল নম্বর</label>
                 <input type="text" name="hotline_phone" value="<?= htmlspecialchars($page['hotline_phone'] ?? $defaultPhone) ?>" placeholder="01609-448066" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm">
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">💬 হোয়াটসঅ্যাপ নম্বর (খালি রাখলে হটলাইন নম্বর ব্যবহৃত হবে)</label>
+                <input type="text" name="whatsapp_phone" value="<?= htmlspecialchars($page['whatsapp_phone'] ?? '') ?>" placeholder="01609-448066" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">🛡️ একই প্রোডাক্টে ডুপ্লিকেট অর্ডার ব্লক সময়</label>
+                <select name="duplicate_block_hours" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold">
+                    <?php $curBlock = isset($page['duplicate_block_hours']) ? (int)$page['duplicate_block_hours'] : 48; ?>
+                    <option value="24" <?= $curBlock === 24 ? 'selected' : '' ?>>২৪ ঘণ্টা (১ দিনে একবার অর্ডার)</option>
+                    <option value="48" <?= $curBlock === 48 ? 'selected' : '' ?>>৪৮ ঘণ্টা (২ দিনে একবার অর্ডার — রেকমেন্ডেড)</option>
+                    <option value="72" <?= $curBlock === 72 ? 'selected' : '' ?>>৭২ ঘণ্টা (৩ দিনে একবার অর্ডার)</option>
+                    <option value="0" <?= $curBlock === 0 ? 'selected' : '' ?>>বন্ধ (আনলিমিটেড অর্ডার)</option>
+                </select>
             </div>
         </div>
 
@@ -474,6 +491,10 @@ ob_start();
         <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">থ্যাঙ্ক ইউ পেজের মেসেজ</label>
             <textarea name="thank_you_message" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"><?= htmlspecialchars($page['thank_you_message'] ?? 'আমাদের প্রতিনিধি খুব শীঘ্রই আপনাকে কল করে অর্ডার ও ডেলিভারি নিশ্চিত করবেন।') ?></textarea>
+        </div>
+        <div>
+            <label class="block text-xs font-bold text-amber-900 mb-1">📢 থ্যাঙ্ক ইউ পেজের বিশেষ ডেলিভারি বার্তা (খালি রাখলে ডিফল্ট রাজশাহী রস ডেলিভারি বার্তা দেখাবে)</label>
+            <textarea name="delivery_notice_text" rows="3" placeholder="যেহেতু আমরা সরাসরি রাজশাহী থেকে রস সংগ্রহ করে এনে ডেলিভারি করি, তাই আজ সন্ধ্যা ৬টার মধ্যে অর্ডার করলে পরদিন সকাল থেকে ডেলিভারি শুরু হবে..." class="w-full px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50/30 text-sm"><?= htmlspecialchars($page['delivery_notice_text'] ?? '') ?></textarea>
         </div>
     </div>
 

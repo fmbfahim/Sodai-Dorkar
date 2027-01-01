@@ -282,6 +282,7 @@ class LandingPageController
             'slug'                 => $slug,
             'product_id'           => !empty($_POST['product_id']) ? (int)$_POST['product_id'] : null,
             'is_active'            => isset($_POST['is_active']) ? 1 : 0,
+            'duplicate_block_hours'=> in_array((int)($_POST['duplicate_block_hours'] ?? 48), [0, 24, 48, 72], true) ? (int)($_POST['duplicate_block_hours'] ?? 48) : 48,
             'urgency_text'         => trim($_POST['urgency_text'] ?? ''),
             'countdown_hours'      => max(0, min(72, (int)($_POST['countdown_hours'] ?? 4))),
             'badge_text'           => trim($_POST['badge_text'] ?? ''),
@@ -289,6 +290,7 @@ class LandingPageController
             'hero_subheadline'     => trim($_POST['hero_subheadline'] ?? ''),
             'cta_text'             => trim($_POST['cta_text'] ?? 'এখনই অর্ডার করুন') ?: 'এখনই অর্ডার করুন',
             'hotline_phone'        => trim($_POST['hotline_phone'] ?? ''),
+            'whatsapp_phone'       => trim($_POST['whatsapp_phone'] ?? ''),
             'hero_images'          => $heroImages,
             'hero_video_url'       => $heroVideoUrl,
             'hero_video_thumbnail' => $heroVideoThumb,
@@ -307,6 +309,7 @@ class LandingPageController
             'zone2_default_fee'    => max(0, (float)($_POST['zone2_default_fee'] ?? 80)),
             'thank_you_title'      => trim($_POST['thank_you_title'] ?? 'আপনার অর্ডারটি সফলভাবে গ্রহণ করা হয়েছে!'),
             'thank_you_message'    => trim($_POST['thank_you_message'] ?? ''),
+            'delivery_notice_text' => trim($_POST['delivery_notice_text'] ?? ''),
             'custom_pixel_id'      => preg_replace('/[^0-9]/', '', (string)($_POST['custom_pixel_id'] ?? '')),
             'theme_color'          => in_array($_POST['theme_color'] ?? 'emerald', ['emerald', 'amber', 'rose', 'blue'], true) ? $_POST['theme_color'] : 'emerald',
         ];
@@ -330,10 +333,11 @@ class LandingPageController
         ];
 
         return View::render('admin/landing_pages/index', [
-            'title'      => 'ল্যান্ডিং পেজ বিল্ডার (FB Sales Funnel)',
-            'pages'      => $pages,
-            'pixelStats' => $pixelStats,
-            'pixelInfo'  => $pixelInfo,
+            'title'            => 'ল্যান্ডিং পেজ বিল্ডার (FB Sales Funnel)',
+            'pages'            => $pages,
+            'pixelStats'       => $pixelStats,
+            'pixelInfo'        => $pixelInfo,
+            'pendingCallbacks' => $this->model->countPendingCallbacks(),
         ]);
     }
 
@@ -644,6 +648,37 @@ class LandingPageController
         exit;
     }
 
+    /**
+     * Admin Inbox: Customer Re-Order & Callback Requests (from 24h/48h Duplicate Guard)
+     */
+    public function adminCallbacks()
+    {
+        Middleware::auth(['admin', 'manager', 'staff']);
+        $lpId = !empty($_GET['lp_id']) ? (int)$_GET['lp_id'] : null;
+        $callbacks = $this->model->getCallbackRequests($lpId, 150);
+        $pages = $this->model->all();
+
+        return View::render('admin/landing_pages/callbacks', [
+            'title'        => 'কলব্যাক ও রি-অর্ডার রিকোয়েস্ট',
+            'callbacks'    => $callbacks,
+            'pages'        => $pages,
+            'selectedLpId' => $lpId,
+        ]);
+    }
+
+    public function adminCallbackStatus()
+    {
+        Middleware::auth(['admin', 'manager', 'staff']);
+        $id = (int)($_POST['id'] ?? 0);
+        $status = trim((string)($_POST['status'] ?? 'called'));
+        if ($id > 0) {
+            $this->model->updateCallbackStatus($id, $status);
+            $_SESSION['success'] = 'কলব্যাক রিকোয়েস্টের স্ট্যাটাস আপডেট হয়েছে।';
+        }
+        header('Location: ' . $this->baseUrl() . '/admin/landing-pages/callbacks');
+        exit;
+    }
+
     // ══════════════════════════════════════════════════════════════════
     // PUBLIC STOREFRONT LANDING PAGE, CHECKOUT, THANK YOU & PIXEL API
     // ══════════════════════════════════════════════════════════════════
@@ -731,7 +766,8 @@ class LandingPageController
             exit;
         }
 
-        $cleanPhone = preg_replace('/[^0-9]/', '', $phone);
+        $cleanPhone = str_replace(['০','১','২','৩','৪','৫','৬','৭','৮','৯'], ['0','1','2','3','4','5','6','7','8','9'], $phone);
+        $cleanPhone = preg_replace('/[^0-9]/', '', $cleanPhone);
         if (str_starts_with($cleanPhone, '8801') && strlen($cleanPhone) === 13) {
             $corePhone = substr($cleanPhone, 2);
         } elseif (str_starts_with($cleanPhone, '01') && strlen($cleanPhone) === 11) {
@@ -740,6 +776,32 @@ class LandingPageController
             $_SESSION['lp_error'] = 'অনুগ্রহ করে সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।';
             header('Location: ' . $redirectBack);
             exit;
+        }
+
+        // 24h / 48h Duplicate Order Guard for the SAME product / landing page
+        $blockHours = isset($page['duplicate_block_hours']) ? (int)$page['duplicate_block_hours'] : 48;
+        if ($blockHours > 0) {
+            $existingRecent = $this->model->findRecentOrderForProduct(
+                $corePhone,
+                (int)$page['id'],
+                !empty($page['product_id']) ? (int)$page['product_id'] : null,
+                (string)$page['slug'],
+                $blockHours
+            );
+            if ($existingRecent) {
+                $_SESSION['lp_duplicate_block'] = [
+                    'landing_page_id' => (int)$page['id'],
+                    'slug'            => $page['slug'],
+                    'order_id'        => (int)$existingRecent['id'],
+                    'ordered_at'      => $existingRecent['created_at'],
+                    'hours'           => $blockHours,
+                    'customer_name'   => $name,
+                    'customer_phone'  => $corePhone,
+                    'customer_address'=> $address,
+                ];
+                header('Location: ' . $this->baseUrl() . '/lp/' . rawurlencode($page['slug']) . '#duplicate-callback-box');
+                exit;
+            }
         }
 
         if ($address === '' || mb_strlen($address) < 5) {
@@ -911,6 +973,25 @@ class LandingPageController
             // Increment landing page order count
             $this->model->incrementOrders((int)$page['id']);
 
+            // Set per-landing-page order cookie for 24h/48h duplicate guard UI on this device
+            $blockHours = isset($page['duplicate_block_hours']) ? (int)$page['duplicate_block_hours'] : 48;
+            if ($blockHours > 0 && !headers_sent()) {
+                $cookieName = 'lp_ord_' . (int)$page['id'];
+                $cookieVal  = json_encode([
+                    'order_id'   => $orderId,
+                    'ordered_at' => date('Y-m-d H:i:s'),
+                    'phone'      => $corePhone,
+                    'name'       => $name,
+                ], JSON_UNESCAPED_UNICODE);
+                setcookie($cookieName, $cookieVal, [
+                    'expires'  => time() + ($blockHours * 3600),
+                    'path'     => '/',
+                    'secure'   => \Core\Auth::isSecureRequest(),
+                    'httponly' => false,
+                    'samesite' => 'Lax',
+                ]);
+            }
+
             // Send push notification if available
             try {
                 if (class_exists('\Models\PushNotification')) {
@@ -1000,6 +1081,45 @@ class LandingPageController
             header('Location: ' . $redirectBack);
             exit;
         }
+    }
+
+    /**
+     * Public Callback / Re-Order Query Submission (when 24h/48h duplicate guard triggers)
+     */
+    public function submitCallback()
+    {
+        $lpId = (int)($_POST['landing_page_id'] ?? 0);
+        $page = $lpId > 0 ? $this->model->find($lpId) : null;
+        $slug = $page ? $page['slug'] : trim((string)($_POST['slug'] ?? ''));
+        $redirectBack = $this->baseUrl() . ($slug !== '' ? ('/lp/' . rawurlencode($slug) . '#duplicate-callback-box') : '/');
+
+        $name    = trim((string)($_POST['customer_name'] ?? ''));
+        $phone   = trim((string)($_POST['customer_phone'] ?? ''));
+        $address = trim((string)($_POST['customer_address'] ?? ''));
+        $note    = trim((string)($_POST['query_note'] ?? ''));
+        $existingOrderId = !empty($_POST['existing_order_id']) ? (int)$_POST['existing_order_id'] : null;
+
+        $normPhone = str_replace(['০','১','২','৩','৪','৫','৬','৭','৮','৯'], ['0','1','2','3','4','5','6','7','8','9'], $phone);
+        $digits = preg_replace('/[^0-9]/', '', $normPhone);
+        if ($name === '' || strlen($digits) < 10) {
+            $_SESSION['lp_callback_error'] = 'অনুগ্রহ করে আপনার নাম ও সঠিক মোবাইল নম্বর দিন।';
+            header('Location: ' . $redirectBack);
+            exit;
+        }
+
+        $this->model->createCallbackRequest([
+            'landing_page_id'   => $lpId ?: null,
+            'slug'              => $slug,
+            'existing_order_id' => $existingOrderId,
+            'customer_name'     => $name,
+            'customer_phone'    => $digits,
+            'customer_address'  => $address,
+            'query_note'        => $note !== '' ? $note : 'রি-অর্ডার বা অর্ডার সংক্রান্ত কলব্যাক রিকোয়েস্ট',
+        ]);
+
+        $_SESSION['lp_callback_success'] = 'ধন্যবাদ! আপনার তথ্য সফলভাবে আমাদের টিমের কাছে পৌঁছে গেছে। খুব শীঘ্রই আমাদের প্রতিনিধি আপনাকে কল করে কথা বলবেন।';
+        header('Location: ' . $redirectBack);
+        exit;
     }
 
     /**

@@ -152,17 +152,61 @@ class Auth {
     }
 
     /**
+     * Ensure multi-device user_remember_tokens table exists (zero impact on existing users table)
+     */
+    private static function ensureRememberTokensTable($db): void {
+        Cache::runSchemaOnce('user_remember_tokens_v1', function () use ($db) {
+            try {
+                $db->query("
+                    CREATE TABLE IF NOT EXISTS user_remember_tokens (
+                        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                        user_id INT NOT NULL,
+                        token VARCHAR(128) NOT NULL UNIQUE,
+                        user_agent VARCHAR(255) DEFAULT '',
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        last_used_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                        INDEX idx_urt_user (user_id)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
+            } catch (\Throwable $e) {
+                error_log("ensureRememberTokensTable error: " . $e->getMessage());
+            }
+        });
+    }
+
+    /**
      * Persist user (admin / rider / agent / staff) login via secure cookie (1 year duration)
+     * Supports multiple simultaneous devices (PC + Mobile + Tablet) without kicking out other sessions!
      */
     public static function persistUserLogin($userId): void {
         try {
             $token = bin2hex(random_bytes(32));
             $db = self::getDb();
+            self::ensureRememberTokensTable($db);
+
+            $ua = substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 250);
             try {
-                $db->query("UPDATE users SET remember_token = ? WHERE id = ?", [$token, $userId]);
+                $db->query(
+                    "INSERT INTO user_remember_tokens (user_id, token, user_agent) VALUES (?, ?, ?)",
+                    [(int)$userId, $token, $ua]
+                );
+                // Keep at most 12 recent device tokens per user
+                $db->query("
+                    DELETE FROM user_remember_tokens
+                    WHERE user_id = ? AND id NOT IN (
+                        SELECT id FROM (
+                            SELECT id FROM user_remember_tokens WHERE user_id = ? ORDER BY last_used_at DESC LIMIT 12
+                        ) AS keep_rows
+                    )
+                ", [(int)$userId, (int)$userId]);
             } catch (\Throwable $e) {
-                (new \Models\User())->ensureSchema();
-                $db->query("UPDATE users SET remember_token = ? WHERE id = ?", [$token, $userId]);
+                // Fallback to legacy single column if table unavailable
+                try {
+                    $db->query("UPDATE users SET remember_token = ? WHERE id = ?", [$token, $userId]);
+                } catch (\Throwable $ex) {
+                    (new \Models\User())->ensureSchema();
+                    $db->query("UPDATE users SET remember_token = ? WHERE id = ?", [$token, $userId]);
+                }
             }
 
             self::refreshUserCookie($token);
@@ -173,13 +217,23 @@ class Auth {
     }
 
     /**
-     * Clear user persistent login
+     * Clear ONLY current device's persistent login (does NOT log out other devices!)
      */
     public static function clearUserLogin(): void {
         try {
-            if (!empty($_SESSION['user_id'])) {
-                $db = self::getDb();
-                $db->query("UPDATE users SET remember_token = NULL WHERE id = ?", [$_SESSION['user_id']]);
+            $db = self::getDb();
+            $currentToken = trim((string)($_COOKIE['sd_user_remember'] ?? ''));
+            if ($currentToken !== '') {
+                try {
+                    self::ensureRememberTokensTable($db);
+                    $db->query("DELETE FROM user_remember_tokens WHERE token = ?", [$currentToken]);
+                } catch (\Throwable $e) {}
+                // Also clear legacy column ONLY if it matches this device's token
+                if (!empty($_SESSION['user_id'])) {
+                    try {
+                        $db->query("UPDATE users SET remember_token = NULL WHERE id = ? AND remember_token = ?", [$_SESSION['user_id'], $currentToken]);
+                    } catch (\Throwable $e) {}
+                }
             }
             $isSecure = self::isSecureRequest();
             setcookie('sd_user_remember', '', [
@@ -248,8 +302,27 @@ class Auth {
             try {
                 $token = trim((string)$_COOKIE['sd_user_remember']);
                 if ($token !== '') {
-                    $stmt = $db->query("SELECT id, name, username, role, status FROM users WHERE remember_token = ? LIMIT 1", [$token]);
-                    $u = $stmt->fetch();
+                    $u = null;
+                    try {
+                        self::ensureRememberTokensTable($db);
+                        $stmtTok = $db->query("
+                            SELECT u.id, u.name, u.username, u.role, u.status
+                            FROM user_remember_tokens t
+                            INNER JOIN users u ON u.id = t.user_id
+                            WHERE t.token = ? LIMIT 1
+                        ", [$token]);
+                        $u = $stmtTok->fetch() ?: null;
+                        if ($u) {
+                            $db->query("UPDATE user_remember_tokens SET last_used_at = NOW() WHERE token = ?", [$token]);
+                        }
+                    } catch (\Throwable $e) {}
+
+                    // Backward-compatible fallback to legacy users.remember_token column
+                    if (!$u) {
+                        $stmt = $db->query("SELECT id, name, username, role, status FROM users WHERE remember_token = ? LIMIT 1", [$token]);
+                        $u = $stmt->fetch() ?: null;
+                    }
+
                     if ($u && ($u['status'] ?? 'active') !== 'inactive') {
                         $_SESSION['user_id'] = (int)$u['id'];
                         $_SESSION['role'] = $u['role'];
@@ -285,7 +358,7 @@ class Auth {
      * Check if current user is Super Admin
      */
     public static function isAdmin() {
-        return self::role() === 'admin';
+        return in_array(self::role(), ['admin', 'super_admin'], true);
     }
 
     /**

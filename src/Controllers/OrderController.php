@@ -22,13 +22,12 @@ class OrderController extends Controller {
         $allocationModel = new \Models\DmAllocation();
         
         $currentStatus = $_GET['status'] ?? 'all';
-        $orders = $orderModel->all(); 
-        
-        if ($currentStatus !== 'all') {
-            $orders = array_filter($orders, function($o) use ($currentStatus) {
-                return strtolower(trim($o['status'])) === strtolower(trim($currentStatus));
-            });
-        }
+        $searchQuery   = trim((string)($_GET['q'] ?? ''));
+
+        $orders = $orderModel->all([
+            'status' => $currentStatus,
+            'search' => $searchQuery,
+        ]);
         
         $deliveryMen = $userModel->getByRole('delivery_man');
         $allocations = $allocationModel->getAll();
@@ -37,6 +36,7 @@ class OrderController extends Controller {
             'title' => 'Orders', 
             'orders' => $orders,
             'currentStatus' => $currentStatus,
+            'searchQuery' => $searchQuery,
             'deliveryMen' => $deliveryMen,
             'allocations' => $allocations
         ]);
@@ -171,14 +171,72 @@ class OrderController extends Controller {
     }
 
     public function changeStatus() {
-        $order_id = $_POST['order_id'] ?? null;
-        $status = $_POST['status'] ?? null;
-        $redirect = $_POST['redirect'] ?? $_SERVER['HTTP_REFERER'] ?? '/sodai-dorkar/public/admin/orders';
+        $order_id = (int)($_POST['order_id'] ?? 0);
+        $status   = strtolower(trim((string)($_POST['status'] ?? '')));
+        $reason   = trim((string)($_POST['override_reason'] ?? ''));
+        $isOverride = !empty($_POST['super_admin_override']);
+        $redirect = $_POST['redirect'] ?? $_SERVER['HTTP_REFERER'] ?? '/admin/orders';
 
-        if ($order_id && $status) {
-            $orderModel = new Order();
-            $orderModel->updateStatus($order_id, $status);
+        $allowedStatuses = ['pending', 'processing', 'packaging', 'picking', 'dispatch', 'out_for_delivery', 'delivered', 'cancelled', 'returned'];
+        if (!$order_id || !in_array($status, $allowedStatuses, true)) {
+            $_SESSION['error'] = 'অবৈধ অর্ডার স্ট্যাটাস অনুরোধ।';
+            $this->redirect($redirect);
+            exit;
         }
+
+        $orderModel = new Order();
+        $order = $orderModel->find($order_id);
+        if (!$order) {
+            $_SESSION['error'] = 'অর্ডারটি খুঁজে পাওয়া যায়নি।';
+            $this->redirect($redirect);
+            exit;
+        }
+
+        $oldStatus = strtolower(trim((string)($order['status'] ?? 'pending')));
+        $isSuperAdmin = \Core\Auth::isAdmin();
+
+        // Restricted override transitions: cancelling/reverting from packaging, picking, dispatch, out_for_delivery, delivered, or restoring cancelled/returned
+        $lockedStatuses = ['packaging', 'picking', 'dispatch', 'out_for_delivery', 'delivered', 'cancelled', 'returned'];
+        $normalAllowedFromLocked = [
+            'packaging' => ['picking', 'dispatch'],
+            'picking'   => ['dispatch', 'out_for_delivery'],
+            'dispatch'  => ['out_for_delivery'],
+            'cancelled' => ['returned'],
+        ];
+        $needsSuperAdmin = $isOverride || (
+            in_array($oldStatus, $lockedStatuses, true)
+            && !in_array($status, $normalAllowedFromLocked[$oldStatus] ?? [], true)
+        );
+
+        if ($needsSuperAdmin && !$isSuperAdmin) {
+            $_SESSION['error'] = 'এই স্ট্যাটাস পরিবর্তন (Override) শুধুমাত্র সুপার অ্যাডমিন করতে পারবেন।';
+            $this->redirect($redirect);
+            exit;
+        }
+
+        if ($oldStatus === $status) {
+            $this->redirect($redirect);
+            exit;
+        }
+
+        // Safe inventory sync on cancel / restore
+        try {
+            if ($status === 'cancelled' && !in_array($oldStatus, ['cancelled', 'returned'], true)) {
+                $orderModel->restoreOrderStock($order_id);
+            } elseif (in_array($oldStatus, ['cancelled', 'returned'], true) && !in_array($status, ['cancelled', 'returned'], true)) {
+                $orderModel->deductOrderStock($order_id);
+            }
+        } catch (\Throwable $stockEx) {
+            error_log("OrderController::changeStatus stock sync error: " . $stockEx->getMessage());
+        }
+
+        $actorName = $_SESSION['name'] ?? ($_SESSION['username'] ?? 'Admin');
+        $logMsg = $needsSuperAdmin
+            ? ("🛡️ Super Admin Override ({$actorName}): " . ucfirst(str_replace('_', ' ', $oldStatus)) . " → " . ucfirst(str_replace('_', ' ', $status)) . ($reason !== '' ? " | কারণ: {$reason}" : ''))
+            : null;
+
+        $orderModel->updateStatus($order_id, $status, $logMsg);
+        $_SESSION['success'] = "অর্ডার #{$order_id} এর স্ট্যাটাস " . ucfirst(str_replace('_', ' ', $oldStatus)) . " থেকে " . ucfirst(str_replace('_', ' ', $status)) . " করা হয়েছে।";
 
         $this->redirect($redirect);
         exit;

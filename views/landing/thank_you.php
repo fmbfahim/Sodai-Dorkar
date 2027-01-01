@@ -12,8 +12,22 @@ $bnDigits = function ($num) {
 
 $thankTitle = !empty($page['thank_you_title']) ? $page['thank_you_title'] : 'আপনার অর্ডারটি সফলভাবে গ্রহণ করা হয়েছে!';
 $thankMsg   = !empty($page['thank_you_message']) ? $page['thank_you_message'] : 'আমাদের প্রতিনিধি খুব শীঘ্রই আপনার মোবাইল নম্বরে কল করে অর্ডার ও ডেলিভারি নিশ্চিত করবেন।';
-$hotline    = $page['hotline_phone'] ?? '';
-$orderId    = (int)$order['id'];
+$defaultDeliveryNotice = "যেহেতু আমরা সরাসরি রাজশাহী থেকে খাঁটি ও টাটকা রস সংগ্রহ করে এনে ডেলিভারি করি, তাই আজ সন্ধ্যা ৬টার মধ্যে করা অর্ডারগুলো পরদিন সকাল থেকে ডেলিভারি শুরু করা হবে।\n\nআপনার লোকেশন দূরে বা চাঁদপুর সদরের বাহিরে হলে কিংবা প্রাকৃতিক কারণে রসের সংকট থাকলে ডেলিভারি হতে আরও ১ থেকে ২ দিন অতিরিক্ত সময় লাগতে পারে। আমাদের টিম কল করে ডেলিভারির সঠিক সময় জানিয়ে দেবে — অনুগ্রহ করে ন্যূনতম এই সময়টুকু অপেক্ষা করে আমাদের সাথে থাকবেন।";
+$deliveryNotice = !empty($page['delivery_notice_text']) ? $page['delivery_notice_text'] : $defaultDeliveryNotice;
+
+$hotline = trim((string)($page['hotline_phone'] ?? ''));
+if ($hotline === '') {
+    try {
+        $hotline = \Models\Setting::get('store_phone') ?: \Models\Setting::get('contact_phone') ?: '';
+    } catch (\Throwable $e) {}
+}
+$whatsappNum = trim((string)($page['whatsapp_phone'] ?? '')) ?: $hotline;
+$waDigits = preg_replace('/[^0-9]/', '', $whatsappNum);
+if (strlen($waDigits) === 11 && str_starts_with($waDigits, '01')) {
+    $waDigits = '88' . $waDigits;
+}
+$waLink = $waDigits !== '' ? ('https://wa.me/' . $waDigits . '?text=' . rawurlencode("আসসালামু আলাইকুম, আমার অর্ডার #" . (int)$order['id'] . " সম্পর্কে জানতে চাই।")) : '';
+$orderId = (int)$order['id'];
 $deliveryCharge = (float)($order['delivery_charge'] ?? 0);
 $totalAmount    = (float)($order['total_amount'] ?? 0);
 $subtotal       = max(0, $totalAmount - $deliveryCharge);
@@ -84,6 +98,28 @@ $subtotal       = max(0, $totalAmount - $deliveryCharge);
 
             <!-- Customer & Delivery Details -->
             <div class="p-5 sm:p-6 space-y-5">
+                <!-- Prominent Customer Delivery Schedule & Purity Message -->
+                <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-amber-50 via-orange-50/60 to-amber-50 border-2 border-amber-300 shadow-xs space-y-2.5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center text-lg shrink-0 shadow-xs">🚚</span>
+                        <div>
+                            <h2 class="text-sm sm:text-base font-extrabold text-amber-950">সম্মানিত গ্রাহকের প্রতি বিশেষ বার্তা (ডেলিভারি সময়সূচী)</h2>
+                            <p class="text-[11px] font-bold text-amber-800">১০০% খাঁটি ও টাটকা পণ্য পৌঁছে দিতে অনুগ্রহ করে সময়সূচীটি জেনে নিন</p>
+                        </div>
+                    </div>
+                    <div class="text-xs sm:text-sm text-slate-800 leading-relaxed bg-white/80 rounded-xl p-3.5 border border-amber-200/80 space-y-1.5">
+                        <?= nl2br(htmlspecialchars($deliveryNotice)) ?>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-bold">
+                        <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                            ⏰ সন্ধ্যা ৬টার আগে অর্ডার → পরদিন সকাল থেকে ডেলিভারি
+                        </div>
+                        <div class="px-3 py-2 rounded-xl bg-amber-100/70 border border-amber-300 text-amber-950">
+                            📍 দূরের লোকেশন / রসের সংকটে → ১–২ দিন অতিরিক্ত সময়
+                        </div>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
                         <div class="text-slate-500 font-bold">কাস্টমার তথ্য</div>
@@ -133,7 +169,26 @@ $subtotal       = max(0, $totalAmount - $deliveryCharge);
                     </div>
                 </div>
 
-                <!-- Action Links -->
+                <!-- Action Links + Direct Call / WhatsApp Support -->
+                <?php if ($hotline !== ''): ?>
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div class="text-xs">
+                        <span class="text-slate-500 font-bold block">জরুরি প্রয়োজনে বা অর্ডার জানতে যোগাযোগ করুন:</span>
+                        <span class="text-sm font-black text-slate-900 font-mono"><?= htmlspecialchars($hotline) ?></span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <a href="tel:<?= htmlspecialchars(preg_replace('/[^0-9+]/', '', $hotline)) ?>" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold text-center">
+                            📞 কল করুন
+                        </a>
+                        <?php if ($waLink !== ''): ?>
+                            <a href="<?= htmlspecialchars($waLink) ?>" target="_blank" rel="noopener" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-extrabold text-center">
+                                💬 হোয়াটসঅ্যাপ
+                            </a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <?php endif; ?>
+
                 <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
                     <a href="<?= $base ?>/" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold text-center shadow-sm">
                         🛒 আরও বাজার করুন

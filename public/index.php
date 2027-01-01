@@ -516,9 +516,12 @@ $router->get('/admin/landing-pages/product-variants', 'LandingPageController@adm
 $router->get('/admin/landing-pages/pixel-logs', 'LandingPageController@adminPixelLogs');
 $router->post('/admin/landing-pages/pixel-test', 'LandingPageController@adminSendTestPixel');
 $router->post('/admin/landing-pages/pixel-clear', 'LandingPageController@adminClearPixelLogs');
+$router->get('/admin/landing-pages/callbacks', 'LandingPageController@adminCallbacks');
+$router->post('/admin/landing-pages/callbacks/status', 'LandingPageController@adminCallbackStatus');
 
 // Public Landing Page Funnel Routes (/lp/{slug} handled dynamically in Router.php)
 $router->post('/lp/place-order', 'LandingPageController@placeOrder');
+$router->post('/lp/callback-request', 'LandingPageController@submitCallback');
 $router->get('/lp/thank-you', 'LandingPageController@thankYou');
 $router->post('/api/lp/pixel-track', 'LandingPageController@apiTrackPixel');
 

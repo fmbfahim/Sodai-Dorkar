@@ -65,6 +65,46 @@ $defaultPrice   = $defaultVariant ? (float)$defaultVariant['price'] : (float)($p
 $lpError = $_SESSION['lp_error'] ?? null;
 unset($_SESSION['lp_error']);
 
+$lpCallbackSuccess = $_SESSION['lp_callback_success'] ?? null;
+$lpCallbackError   = $_SESSION['lp_callback_error'] ?? null;
+unset($_SESSION['lp_callback_success'], $_SESSION['lp_callback_error']);
+
+// Detect 24h/48h duplicate-order block (either from server-side phone check OR this device's recent order cookie for THIS landing page)
+$dupBlock = null;
+if (!empty($_SESSION['lp_duplicate_block']) && (int)($_SESSION['lp_duplicate_block']['landing_page_id'] ?? 0) === (int)$page['id']) {
+    $dupBlock = $_SESSION['lp_duplicate_block'];
+    unset($_SESSION['lp_duplicate_block']);
+} elseif (((int)($page['duplicate_block_hours'] ?? 48)) > 0 && !empty($_COOKIE['lp_ord_' . (int)$page['id']])) {
+    $cData = json_decode((string)$_COOKIE['lp_ord_' . (int)$page['id']], true);
+    if (is_array($cData) && !empty($cData['order_id'])) {
+        $dupBlock = [
+            'landing_page_id'  => (int)$page['id'],
+            'slug'             => $page['slug'],
+            'order_id'         => (int)$cData['order_id'],
+            'ordered_at'       => $cData['ordered_at'] ?? '',
+            'hours'            => (int)($page['duplicate_block_hours'] ?? 48),
+            'customer_name'    => $cData['name'] ?? '',
+            'customer_phone'   => $cData['phone'] ?? '',
+            'customer_address' => '',
+            'from_cookie'      => true,
+        ];
+    }
+}
+
+$supportPhoneRaw = trim((string)($page['hotline_phone'] ?? ''));
+if ($supportPhoneRaw === '') {
+    try {
+        $supportPhoneRaw = \Models\Setting::get('store_phone') ?: \Models\Setting::get('contact_phone') ?: '';
+    } catch (\Throwable $e) {}
+}
+$whatsappRaw = trim((string)($page['whatsapp_phone'] ?? '')) ?: $supportPhoneRaw;
+$telHref = $supportPhoneRaw !== '' ? ('tel:' . preg_replace('/[^0-9+]/', '', $supportPhoneRaw)) : '';
+$waDigits = preg_replace('/[^0-9]/', '', $whatsappRaw);
+if (strlen($waDigits) === 11 && str_starts_with($waDigits, '01')) {
+    $waDigits = '88' . $waDigits;
+}
+$waHref = $waDigits !== '' ? ('https://wa.me/' . $waDigits . '?text=' . rawurlencode('আসসালামু আলাইকুম, ' . ($page['title'] ?? 'অর্ডার') . ' সম্পর্কে কথা বলতে চাই।')) : '';
+
 $bnDigits = function ($num) {
     return strtr((string)$num, ['0'=>'০','1'=>'১','2'=>'২','3'=>'৩','4'=>'৪','5'=>'৫','6'=>'৬','7'=>'৭','8'=>'৮','9'=>'৯']);
 };
@@ -377,7 +417,104 @@ $bnDigits = function ($num) {
                 </div>
             <?php endif; ?>
 
-            <form id="lp-checkout-form" method="POST" action="<?= $base ?>/lp/place-order" class="p-4 sm:p-6 space-y-6">
+            <?php if ($dupBlock || $lpCallbackSuccess || $lpCallbackError): ?>
+                <!-- 24h/48h Duplicate Order Guard + Re-Order / Callback Request Form -->
+                <div id="duplicate-callback-box" class="m-4 sm:m-6 p-4 sm:p-6 rounded-2xl bg-gradient-to-br from-amber-50 via-white to-emerald-50 border-2 border-amber-400 shadow-md space-y-4">
+                    <div class="flex items-start gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center text-2xl shrink-0">✅</div>
+                        <div class="space-y-1">
+                            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">
+                                <span>আপনার অর্ডারটি অলরেডি গ্রহণ করা হয়েছে</span>
+                                <?php if (!empty($dupBlock['order_id'])): ?>
+                                    <span>(#<?= $bnDigits((int)$dupBlock['order_id']) ?>)</span>
+                                <?php endif; ?>
+                            </div>
+                            <h3 class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
+                                একই পণ্য <?= $bnDigits((int)($dupBlock['hours'] ?? ($page['duplicate_block_hours'] ?? 48))) ?> ঘণ্টার মধ্যে দ্বিতীয়বার সরাসরি অর্ডার করা যাবে না
+                            </h3>
+                            <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                                ডুপ্লিকেট অর্ডার এড়াতে একই পণ্যের জন্য একবারই অর্ডার নেওয়া হয় (অন্য যেকোনো পণ্য স্বাভাবিকভাবেই অর্ডার করতে পারবেন)। আপনি যদি <strong>রি-অর্ডার করতে চান</strong> বা অর্ডারে কোনো পরিবর্তন/প্রশ্ন থাকে, নিচে আপনার <strong>নাম, মোবাইল নম্বর ও ঠিকানা</strong> লিখে পাঠান — আমাদের টিম দ্রুত আপনাকে কল করবে।
+                            </p>
+                        </div>
+                    </div>
+
+                    <?php if ($lpCallbackSuccess): ?>
+                        <div class="p-3.5 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs sm:text-sm font-extrabold">
+                            ✅ <?= htmlspecialchars($lpCallbackSuccess) ?>
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($lpCallbackError): ?>
+                        <div class="p-3.5 rounded-xl bg-rose-100 border border-rose-300 text-rose-800 text-xs sm:text-sm font-bold">
+                            ⚠️ <?= htmlspecialchars($lpCallbackError) ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- Direct Call & WhatsApp Buttons -->
+                    <?php if ($supportPhoneRaw !== ''): ?>
+                    <div class="p-3.5 rounded-2xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <div class="text-[11px] font-bold text-slate-500">সরাসরি কথা বলতে কল বা হোয়াটসঅ্যাপ করুন</div>
+                            <div class="text-base font-black text-slate-900 font-mono mt-0.5"><?= htmlspecialchars($supportPhoneRaw) ?></div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <a href="<?= htmlspecialchars($telHref) ?>" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition">
+                                <span>📞</span>
+                                <span>সরাসরি কল করুন</span>
+                            </a>
+                            <?php if ($waHref !== ''): ?>
+                            <a href="<?= htmlspecialchars($waHref) ?>" target="_blank" rel="noopener" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-extrabold shadow-xs transition">
+                                <span>💬</span>
+                                <span>হোয়াটসঅ্যাপ</span>
+                            </a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+
+                    <!-- Callback / Re-Order Request Form -->
+                    <?php if (!$lpCallbackSuccess): ?>
+                    <form method="POST" action="<?= $base ?>/lp/callback-request" class="bg-white rounded-2xl border border-amber-200 p-4 space-y-3">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\Core\CSRF::token(), ENT_QUOTES) ?>">
+                        <input type="hidden" name="landing_page_id" value="<?= (int)$page['id'] ?>">
+                        <input type="hidden" name="slug" value="<?= htmlspecialchars($page['slug']) ?>">
+                        <input type="hidden" name="existing_order_id" value="<?= (int)($dupBlock['order_id'] ?? 0) ?>">
+
+                        <div class="text-xs font-extrabold text-amber-900">📝 রি-অর্ডার বা কলব্যাকের জন্য আপনার তথ্য দিন:</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-700 mb-1">আপনার নাম *</label>
+                                <input type="text" name="customer_name" required value="<?= htmlspecialchars($dupBlock['customer_name'] ?? '') ?>" placeholder="আপনার পূর্ণ নাম লিখুন" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-700 mb-1">মোবাইল নম্বর *</label>
+                                <input type="tel" name="customer_phone" required inputmode="numeric" value="<?= htmlspecialchars($dupBlock['customer_phone'] ?? '') ?>" placeholder="01XXXXXXXXX" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-mono focus:ring-2 focus:ring-emerald-500 outline-none">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">আপনার ঠিকানা</label>
+                            <input type="text" name="customer_address" value="<?= htmlspecialchars($dupBlock['customer_address'] ?? '') ?>" placeholder="বাসা/গ্রাম, থানা, জেলা..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">আপনার প্রশ্ন বা রি-অর্ডার বিবরণ (অপশনাল)</label>
+                            <textarea name="query_note" rows="2" placeholder="যেমন: আমি আরও ৫ লিটার রি-অর্ডার করতে চাই / ঠিকানা পরিবর্তন করতে চাই..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 outline-none"></textarea>
+                        </div>
+                        <button type="submit" class="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm font-extrabold shadow-sm transition cursor-pointer">
+                            📞 কলব্যাক রিকোয়েস্ট পাঠান (টিম আপনাকে কল করবে)
+                        </button>
+                    </form>
+                    <?php endif; ?>
+
+                    <?php if (!empty($dupBlock['from_cookie'])): ?>
+                        <div class="text-center">
+                            <button type="button" onclick="document.getElementById('lp-checkout-form').classList.remove('hidden'); this.remove();" class="text-[11px] font-bold text-slate-500 hover:text-emerald-700 underline cursor-pointer">
+                                অন্য মোবাইল নম্বর দিয়ে নতুন কারো জন্য অর্ডার করতে এখানে ক্লিক করুন
+                            </button>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+
+            <form id="lp-checkout-form" method="POST" action="<?= $base ?>/lp/place-order" class="p-4 sm:p-6 space-y-6 <?= $dupBlock ? 'hidden' : '' ?>">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(\Core\CSRF::token(), ENT_QUOTES) ?>">
                 <input type="hidden" name="landing_page_id" value="<?= (int)$page['id'] ?>">
 

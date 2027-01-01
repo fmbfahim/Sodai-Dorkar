@@ -86,6 +86,46 @@ $base = (strpos($_SERVER['REQUEST_URI'] ?? '', '/sodai-dorkar/public') !== false
                         </form>
                     </div>
                 <?php endif; ?>
+
+                <!-- Super Admin Exclusive Flexible Status Override Box -->
+                <?php if (\Core\Auth::isAdmin()): ?>
+                    <div class="mt-3 p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-left print:hidden max-w-xs ml-auto">
+                        <div class="text-[11px] font-extrabold text-indigo-900 mb-2 flex items-center gap-1">
+                            <span>🛡️ Super Admin স্ট্যাটাস কন্ট্রোল</span>
+                        </div>
+                        <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="space-y-2" onsubmit="return confirm('🛡️ Super Admin Override: আপনি কি নিশ্চিত এই অর্ডারের স্ট্যাটাস পরিবর্তন করতে চান?');">
+                            <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
+                            <input type="hidden" name="order_id" value="<?php echo $order['id']; ?>">
+                            <input type="hidden" name="super_admin_override" value="1">
+                            <input type="hidden" name="redirect" value="<?= $base ?>/admin/orders/show?id=<?php echo $order['id']; ?>">
+                            <select name="status" class="w-full text-xs font-bold border border-indigo-300 bg-white text-slate-800 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <?php
+                                    $saStatuses = [
+                                        'pending'          => 'Pending (পেন্ডিং)',
+                                        'processing'       => 'Processing (প্রসেসিং)',
+                                        'packaging'        => 'Packaging (প্যাকেজিং)',
+                                        'picking'          => 'Picking (পিকিং)',
+                                        'dispatch'         => 'Dispatch (ডিসপ্যাচ)',
+                                        'out_for_delivery' => 'Out for Delivery',
+                                        'delivered'        => 'Delivered (ডেলিভারড)',
+                                        'cancelled'        => 'Cancelled (ক্যানসেল)',
+                                        'returned'         => 'Returned (রিটার্নড)',
+                                    ];
+                                    foreach ($saStatuses as $sVal => $sLbl):
+                                ?>
+                                    <option value="<?= $sVal ?>" <?= $st === $sVal ? 'selected' : '' ?>><?= $sLbl ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <input type="text" name="override_reason" placeholder="কারণ লিখুন (যেমন: ডুপ্লিকেট অর্ডার / ভুল ডেলিভারড)" class="w-full text-[11px] border border-indigo-200 bg-white rounded-lg px-2.5 py-1.5 focus:outline-none">
+                            <div class="flex items-center gap-1.5">
+                                <button type="submit" class="flex-1 text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg shadow-xs cursor-pointer">স্ট্যাটাস পরিবর্তন</button>
+                                <?php if ($st !== 'cancelled'): ?>
+                                    <button type="submit" onclick="this.form.status.value='cancelled'" class="text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1.5 rounded-lg shadow-xs cursor-pointer" title="সরাসরি ক্যানসেল করুন">ক্যানসেল</button>
+                                <?php endif; ?>
+                            </div>
+                        </form>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
     </div>

@@ -9,6 +9,12 @@ use Core\Auth;
 class AuthController {
     
     public function showLogin() {
+        // Prevent mobile browsers / Cloudflare / LiteSpeed from caching a stale CSRF token on the login page
+        if (!headers_sent()) {
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+        }
         Auth::restoreSessionFromCookie();
         if (Auth::check()) {
             $base = (strpos($_SERVER['REQUEST_URI'] ?? '', '/sodai-dorkar/public') !== false) ? '/sodai-dorkar/public' : '';
@@ -26,8 +32,10 @@ class AuthController {
     }
 
     public function login() {
-        $username = trim($_POST['username'] ?? '');
-        $password = $_POST['password'] ?? '';
+        $username = trim((string)($_POST['username'] ?? ''));
+        // Convert Bangla digits to English digits if someone logs in with Bangla phone number on mobile
+        $username = str_replace(['০','১','২','৩','৪','৫','৬','৭','৮','৯'], ['0','1','2','3','4','5','6','7','8','9'], $username);
+        $password = (string)($_POST['password'] ?? '');
 
         if (empty($username) || empty($password)) {
             return View::render('auth.login', ['error' => 'Please fill in all fields']);

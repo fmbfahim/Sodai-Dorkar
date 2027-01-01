@@ -163,12 +163,36 @@ class Customer {
         
         $params = [];
         
-        // Search (ID, Name, Phone)
+        // Search (ID, Name, Phone, Address — distinct placeholders for full PDO compatibility)
         if (!empty($filters['search'])) {
-            $sql .= " AND (customers.unique_code LIKE :search 
-                      OR customers.phone LIKE :search 
-                      OR customers.name LIKE :search)";
-            $params['search'] = "%" . $filters['search'] . "%";
+            $rawSearch = trim((string)$filters['search']);
+            $bn = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
+            $en = ['0','1','2','3','4','5','6','7','8','9'];
+            $normSearch = str_replace($bn, $en, $rawSearch);
+            $digitsOnly = preg_replace('/\D/', '', $normSearch);
+
+            $searchConds = [
+                "customers.unique_code LIKE :s_code",
+                "customers.phone LIKE :s_phone",
+                "customers.name LIKE :s_name",
+                "customers.address_details LIKE :s_addr",
+            ];
+            $likeVal = "%" . $rawSearch . "%";
+            $params['s_code']  = $likeVal;
+            $params['s_phone'] = "%" . $normSearch . "%";
+            $params['s_name']  = $likeVal;
+            $params['s_addr']  = $likeVal;
+
+            if ($digitsOnly !== '' && strlen($digitsOnly) >= 4) {
+                $coreDigits = $digitsOnly;
+                if (str_starts_with($coreDigits, '8801') && strlen($coreDigits) >= 13) {
+                    $coreDigits = substr($coreDigits, 2);
+                }
+                $searchConds[] = "REPLACE(REPLACE(REPLACE(REPLACE(customers.phone, ' ', ''), '-', ''), '+', ''), '(', '') LIKE :s_phone_digits";
+                $params['s_phone_digits'] = "%" . $coreDigits . "%";
+            }
+
+            $sql .= " AND (" . implode(' OR ', $searchConds) . ")";
         }
 
         // Filters

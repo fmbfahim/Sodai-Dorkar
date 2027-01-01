@@ -32,6 +32,12 @@ ob_start();
             </div>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
+            <a href="<?= $base ?>/admin/landing-pages/callbacks" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 text-xs font-bold transition">
+                <span>📞 কলব্যাক / রি-অর্ডার</span>
+                <?php if (!empty($pendingCallbacks)): ?>
+                    <span class="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black"><?= (int)$pendingCallbacks ?></span>
+                <?php endif; ?>
+            </a>
             <a href="<?= $base ?>/admin/landing-pages/pixel-logs" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold transition">
                 <span class="w-2 h-2 rounded-full <?= !empty($pixelInfo['pixel_id']) ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500' ?>"></span>
                 <span>পিক্সেল মনিটর (<?= $totalPixelEvents7d ?>)</span>

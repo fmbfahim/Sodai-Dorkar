@@ -123,16 +123,20 @@ $siteName = class_exists('\Models\Setting') ? \Models\Setting::getValue('site_ti
     <!-- Body -->
     <div class="card-body" style="padding-top: 2.5rem;">
 
-      <?php if (isset($error)): ?>
+      <?php
+        $flashError = $error ?? ($_SESSION['error'] ?? ($_SESSION['flash_error'] ?? null));
+        unset($_SESSION['error'], $_SESSION['flash_error']);
+      ?>
+      <?php if (!empty($flashError)): ?>
       <div class="error-alert">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:16px;height:16px;flex-shrink:0">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/>
         </svg>
-        <?php echo htmlspecialchars($error); ?>
+        <?php echo htmlspecialchars($flashError); ?>
       </div>
       <?php endif; ?>
 
-      <form action="" method="POST">
+      <form action="<?= $base ?>/login" method="POST">
         <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
 
         <div class="field-group">
@@ -141,7 +145,7 @@ $siteName = class_exists('\Models\Setting') ? \Models\Setting::getValue('site_ti
             <svg class="field-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:16px;height:16px;">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"/>
             </svg>
-            <input class="field-input" id="username" name="username" type="text" placeholder="ইউজারনেম বা মোবাইল নম্বর লিখুন..." required autocomplete="username">
+            <input class="field-input" id="username" name="username" type="text" placeholder="ইউজারনেম বা মোবাইল নম্বর লিখুন..." required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
           </div>
         </div>
 

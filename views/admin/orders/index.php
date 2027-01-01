@@ -1,11 +1,26 @@
 <?php
 $base = (strpos($_SERVER['REQUEST_URI'] ?? '', '/sodai-dorkar/public') !== false) ? '/sodai-dorkar/public' : '';
+$isSuperAdmin = \Core\Auth::isAdmin();
+$searchQuery  = $searchQuery ?? trim((string)($_GET['q'] ?? ''));
 try {
     $incCount = (class_exists('\Models\IncompleteOrder')) ? (new \Models\IncompleteOrder())->count('incomplete') : 0;
 } catch (\Throwable $e) {
     $incCount = 0;
 }
 ?>
+
+<?php if (!empty($_SESSION['success'])): ?>
+    <div class="mb-4 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm font-bold flex items-center justify-between">
+        <span>✅ <?= htmlspecialchars($_SESSION['success']); unset($_SESSION['success']); ?></span>
+        <button onclick="this.parentElement.remove()" class="text-emerald-600 font-black cursor-pointer">✕</button>
+    </div>
+<?php endif; ?>
+<?php if (!empty($_SESSION['error'])): ?>
+    <div class="mb-4 bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-sm font-bold flex items-center justify-between">
+        <span>⚠️ <?= htmlspecialchars($_SESSION['error']); unset($_SESSION['error']); ?></span>
+        <button onclick="this.parentElement.remove()" class="text-rose-600 font-black cursor-pointer">✕</button>
+    </div>
+<?php endif; ?>
 
 <div class="mb-6 flex flex-wrap justify-between items-center gap-4">
     <div>
@@ -27,6 +42,24 @@ try {
     </div>
 </div>
 
+<!-- Search Bar -->
+<form method="GET" action="<?= $base ?>/admin/orders" class="mb-4 bg-white p-3.5 rounded-xl border border-secondary-200 shadow-2xs flex flex-wrap items-center gap-2.5">
+    <input type="hidden" name="status" value="<?= htmlspecialchars($currentStatus ?? 'all') ?>">
+    <div class="relative flex-1 min-w-[220px]">
+        <ion-icon name="search-outline" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary-400 text-base"></ion-icon>
+        <input type="text" name="q" value="<?= htmlspecialchars($searchQuery) ?>" placeholder="অর্ডার আইডি (#), কাস্টমারের নাম, মোবাইল নম্বর, ঠিকানা বা পণ্য খুঁজুন..." class="w-full pl-10 pr-4 py-2 rounded-xl border border-secondary-300 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500">
+    </div>
+    <button type="submit" class="px-5 py-2 rounded-xl bg-secondary-900 hover:bg-secondary-800 text-white text-sm font-bold transition cursor-pointer">
+        সার্চ করুন
+    </button>
+    <?php if ($searchQuery !== ''): ?>
+        <a href="<?= $base ?>/admin/orders?status=<?= urlencode($currentStatus ?? 'all') ?>" class="px-3.5 py-2 rounded-xl bg-secondary-100 hover:bg-secondary-200 text-secondary-700 text-sm font-bold">
+            ✕ ক্লিয়ার
+        </a>
+    <?php endif; ?>
+    <span class="text-xs font-bold text-secondary-500 ml-auto">মোট <?= count($orders) ?>টি অর্ডার</span>
+</form>
+
 <!-- Status Filters -->
 <div class="mb-6 flex flex-wrap gap-2 items-center">
     <?php
@@ -46,8 +79,9 @@ try {
         $btnClass = $isActive 
             ? 'bg-primary-600 text-white font-bold shadow-sm' 
             : 'bg-white text-secondary-600 border border-secondary-200 hover:bg-secondary-50 hover:text-primary-600';
+        $statusUrl = '?' . http_build_query(array_filter(['status' => $val, 'q' => $searchQuery]));
     ?>
-        <a href="?status=<?= $val ?>" class="px-4 py-2 text-sm rounded-lg transition-colors <?= $btnClass ?>">
+        <a href="<?= htmlspecialchars($statusUrl) ?>" class="px-4 py-2 text-sm rounded-lg transition-colors <?= $btnClass ?>">
             <?= $label ?>
         </a>
     <?php endforeach; ?>
@@ -85,11 +119,20 @@ try {
                             <td class="px-6 py-4 font-bold text-primary-600 hover:text-primary-800">
                                 <a href="<?= $base ?>/admin/orders/show?id=<?php echo $o['id']; ?>">#<?php echo $o['id']; ?></a>
                             </td>
-                            <td class="px-6 py-4">
-                                <div class="font-medium text-primary-600 hover:text-primary-800">
+                            <td class="px-6 py-4 max-w-[260px]">
+                                <?php
+                                    $custAddr = trim((string)($o['delivery_address'] ?: ($o['customer_address'] ?? '')));
+                                    $custPhone = trim((string)($o['contact_number'] ?: ($o['customer_phone'] ?? '')));
+                                ?>
+                                <div class="font-bold text-primary-600 hover:text-primary-800">
                                     <a href="<?= $base ?>/admin/orders/show?id=<?php echo $o['id']; ?>"><?php echo htmlspecialchars($o['customer_name']); ?></a>
                                 </div>
-                                <div class="text-xs text-secondary-500"><?php echo htmlspecialchars($o['customer_phone']); ?></div>
+                                <div class="text-xs font-mono font-semibold text-secondary-600 mt-0.5"><?php echo htmlspecialchars($custPhone); ?></div>
+                                <?php if ($custAddr !== ''): ?>
+                                    <div class="text-[11px] text-secondary-500 mt-1 leading-snug line-clamp-2" title="<?= htmlspecialchars($custAddr) ?>">
+                                        📍 <?= htmlspecialchars($custAddr) ?>
+                                    </div>
+                                <?php endif; ?>
                             </td>
                             <td class="px-6 py-4">
                                 <?php if($o['delivery_man_name']): ?>
@@ -153,23 +196,50 @@ try {
                                 <?php echo date('h:i A', strtotime($o['created_at'])); ?>
                             </td>
                             <td class="px-6 py-4 text-right">
-                                <?php if ($st === 'processing'): ?>
-                                    <div class="flex items-center justify-end gap-2 mb-2">
+                                <?php if ($st === 'processing' || $st === 'pending'): ?>
+                                    <div class="flex items-center justify-end gap-1.5 mb-2">
                                         <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline">
                                             <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
                                             <input type="hidden" name="order_id" value="<?php echo $o['id']; ?>">
                                             <input type="hidden" name="status" value="packaging">
-                                            <button type="submit" class="text-xs bg-emerald-500 hover:bg-emerald-600 text-white px-2 py-1 rounded shadow-sm">Confirm</button>
+                                            <button type="submit" class="text-xs bg-emerald-500 hover:bg-emerald-600 text-white px-2 py-1 rounded shadow-sm cursor-pointer">Confirm</button>
                                         </form>
-                                        <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline" onsubmit="return confirm('Cancel this order?');">
+                                        <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline" onsubmit="return confirm('অর্ডার #<?= (int)$o['id'] ?> ক্যানসেল করবেন?');">
                                             <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
                                             <input type="hidden" name="order_id" value="<?php echo $o['id']; ?>">
                                             <input type="hidden" name="status" value="cancelled">
-                                            <button type="submit" class="text-xs bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded shadow-sm">Cancel</button>
+                                            <button type="submit" class="text-xs bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded shadow-sm cursor-pointer">Cancel</button>
                                         </form>
                                         <a href="<?= $base ?>/admin/orders/edit?id=<?php echo $o['id']; ?>" class="text-xs bg-blue-500 hover:bg-blue-600 text-white px-2 py-1 rounded shadow-sm">Edit</a>
                                     </div>
                                 <?php endif; ?>
+
+                                <?php if ($isSuperAdmin): ?>
+                                    <!-- Super Admin Only: Change ANY status (including Packaging -> Cancel or Delivered -> Pending/Processing) -->
+                                    <form action="<?= $base ?>/admin/orders/change-status" method="POST" class="inline-flex items-center justify-end gap-1 mb-2" onsubmit="return confirm('🛡️ Super Admin Override: অর্ডার #<?= (int)$o['id'] ?> এর স্ট্যাটাস পরিবর্তন করতে চান?');">
+                                        <input type="hidden" name="csrf_token" value="<?= \Core\CSRF::token() ?>">
+                                        <input type="hidden" name="order_id" value="<?php echo $o['id']; ?>">
+                                        <input type="hidden" name="super_admin_override" value="1">
+                                        <select name="status" class="text-[11px] font-bold border border-indigo-200 bg-indigo-50/70 text-indigo-900 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer" title="Super Admin Status Override">
+                                            <?php
+                                                $allOverrideOpts = [
+                                                    'pending'          => 'Pending',
+                                                    'processing'       => 'Processing',
+                                                    'packaging'        => 'Packaging',
+                                                    'dispatch'         => 'Dispatch',
+                                                    'out_for_delivery' => 'Out for Delivery',
+                                                    'delivered'        => 'Delivered',
+                                                    'cancelled'        => 'Cancelled',
+                                                ];
+                                                foreach ($allOverrideOpts as $optVal => $optLabel):
+                                            ?>
+                                                <option value="<?= $optVal ?>" <?= $st === $optVal ? 'selected' : '' ?>><?= $optLabel ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <button type="submit" class="text-[11px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-2 py-1 rounded-lg shadow-2xs cursor-pointer" title="স্ট্যাটাস আপডেট করুন">সেট</button>
+                                    </form>
+                                <?php endif; ?>
+
                                 <div class="flex items-center justify-end gap-2">
                                     <a href="<?= $base ?>/admin/orders/pos-receipt?id=<?php echo $o['id']; ?>" target="_blank" class="p-1.5 text-emerald-600 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors flex items-center" title="Print 3&quot; POS Receipt">
                                         <ion-icon name="receipt-outline" class="text-base"></ion-icon>
