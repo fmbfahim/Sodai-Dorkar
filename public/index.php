@@ -383,6 +383,7 @@ $router->get('/admin/accounts', 'AccountController@index');
 
 // Settings
 $router->get('/admin/settings', 'SettingsController@index');
+$router->get('/admin/settings/panel-links', 'SettingsController@panelLinks');
 $router->post('/admin/settings/update', 'SettingsController@update');
 $router->post('/admin/settings/clear-cache', 'SettingsController@clearCache');
 $router->get('/admin/ecommerce-settings', 'SettingsController@ecommerce');
@@ -460,9 +461,15 @@ $router->get('/admin/delivery-men', 'DeliveryManController@index');
 $router->post('/admin/delivery-men/store', 'DeliveryManController@store');
 $router->post('/admin/delivery-men/delete', 'DeliveryManController@destroy');
 
-// Dispatch
+// Dispatch & Smart Route Management
 $router->get('/admin/dispatch', 'DispatchController@index');
 $router->post('/admin/dispatch/bulk', 'DispatchController@bulkAction');
+$router->post('/admin/dispatch/routes/save', 'DispatchController@saveRoute');
+$router->post('/admin/dispatch/routes/delete', 'DispatchController@deleteRoute');
+$router->post('/admin/dispatch/routes/starter', 'DispatchController@createStarterRoutes');
+$router->post('/admin/dispatch/quick-assign-route', 'DispatchController@quickAssignRoute');
+$router->post('/admin/dispatch/auto-match-routes', 'DispatchController@autoMatchRoutes');
+$router->get('/admin/dispatch/route-sheet', 'DispatchController@routeSheet');
 
 // User Management Routes
 $router->get('/admin/users', 'UserController@index');

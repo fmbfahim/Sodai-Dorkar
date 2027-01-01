@@ -24,6 +24,41 @@ class SettingsController extends Controller {
         ]);
     }
 
+    /**
+     * Dedicated Panel Login & Registration URLs Directory (Delivery Man, Agent, Staff, Customer, Landing Pages)
+     */
+    public function panelLinks() {
+        $settingModel = new Setting();
+        $siteTitle = $settingModel->get('site_title', 'Sohoz Sodai');
+
+        $landingPages = [];
+        try {
+            $lpModel = new \Models\LandingPage();
+            $landingPages = $lpModel->all();
+        } catch (\Throwable $e) {}
+
+        $roleCounts = ['delivery_man' => 0, 'agent' => 0, 'staff' => 0];
+        try {
+            $config = require __DIR__ . '/../../config/database.php';
+            $db = new \Core\Database($config);
+            $rows = $db->query("SELECT role, COUNT(*) AS cnt FROM users GROUP BY role")->fetchAll();
+            foreach ($rows as $r) {
+                $role = strtolower((string)$r['role']);
+                if ($role === 'delivery_man') $roleCounts['delivery_man'] = (int)$r['cnt'];
+                elseif ($role === 'agent') $roleCounts['agent'] = (int)$r['cnt'];
+                else $roleCounts['staff'] += (int)$r['cnt'];
+            }
+        } catch (\Throwable $e) {}
+
+        return $this->view('admin/settings/panel_links', [
+            'title'        => 'প্যানেল লগইন ও রেজিস্ট্রেশন লিংক',
+            'siteTitle'    => $siteTitle,
+            'landingPages' => $landingPages,
+            'roleCounts'   => $roleCounts,
+            'activeTab'    => 'panel_links',
+        ]);
+    }
+
     public function update() {
         $settingModel = new Setting();
 

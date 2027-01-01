@@ -132,19 +132,25 @@
     </div>
 
     <!-- Settings Sub-Navigation Tabs -->
-    <div class="flex items-center gap-2 border-b border-secondary-200 mb-8">
-        <a href="/sodai-dorkar/public/admin/settings" 
+    <?php $base = $base ?? ((strpos($_SERVER['REQUEST_URI'] ?? '', '/sodai-dorkar/public') !== false) ? '/sodai-dorkar/public' : ''); ?>
+    <div class="flex flex-wrap items-center gap-2 border-b border-secondary-200 mb-8">
+        <a href="<?= $base ?>/admin/settings" 
            class="px-5 py-3 font-bold text-sm transition-all border-b-2 flex items-center gap-2 text-primary-600 border-primary-600 bg-primary-50/40 rounded-t-xl">
             <ion-icon name="settings-outline" class="text-lg"></ion-icon>
             সাধারণ সেটিংস (General)
         </a>
-        <a href="/sodai-dorkar/public/admin/settings/units" 
+        <a href="<?= $base ?>/admin/settings/panel-links" 
+           class="px-5 py-3 font-semibold text-sm transition-all border-b-2 flex items-center gap-2 text-indigo-600 border-transparent hover:text-indigo-800 hover:bg-indigo-50/40 rounded-t-xl">
+            <ion-icon name="link-outline" class="text-lg"></ion-icon>
+            প্যানেল লগইন লিংক (Panel Links)
+        </a>
+        <a href="<?= $base ?>/admin/settings/units" 
            class="px-5 py-3 font-semibold text-sm transition-all border-b-2 flex items-center gap-2 text-secondary-500 border-transparent hover:text-secondary-800">
             <ion-icon name="scale-outline" class="text-lg"></ion-icon>
             একক ও প্যাকেজিং অপশন (Units & Packaging)
         </a>
         <?php if (\Core\Auth::can('database_reset') || \Core\Auth::isAdmin()): ?>
-        <a href="/sodai-dorkar/public/admin/settings/cleanup" 
+        <a href="<?= $base ?>/admin/settings/cleanup" 
            class="px-5 py-3 font-semibold text-sm transition-all border-b-2 flex items-center gap-2 text-red-500 border-transparent hover:text-red-700">
             <ion-icon name="trash-bin-outline" class="text-lg"></ion-icon>
             ডাটা ক্লিনআপ ও রিসেট (Data Reset)

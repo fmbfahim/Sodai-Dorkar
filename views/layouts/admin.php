@@ -364,9 +364,12 @@ $navItemClass = function($path, $exact = false, $isSub = false) use ($isMenuActi
 
                     <?php if (\Core\Auth::can('dispatch')): ?>
                         <li>
-                            <a href="<?= $base ?>/admin/dispatch" class="<?= $navItemClass('/admin/dispatch', false) ?>">
-                                <ion-icon name="paper-plane-outline" class="text-lg mr-3 group-hover:text-primary-600"></ion-icon>
-                                <span class="font-medium">Dispatch Board</span>
+                            <a href="<?= $base ?>/admin/dispatch" class="<?= $navItemClass('/admin/dispatch', false) ?> justify-between">
+                                <div class="flex items-center">
+                                    <ion-icon name="paper-plane-outline" class="text-lg mr-3 text-indigo-600 group-hover:text-indigo-700"></ion-icon>
+                                    <span class="font-bold text-secondary-900">রুট ও ডিসপ্যাচ বোর্ড</span>
+                                </div>
+                                <span class="px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-black">Routes</span>
                             </a>
                         </li>
                     <?php endif; ?>
@@ -530,6 +533,10 @@ $navItemClass = function($path, $exact = false, $isSub = false) use ($isMenuActi
                 <span>Profile</span>
             </a>
             <?php if (\Core\Auth::can('settings')): ?>
+                <a href="<?= $base ?>/admin/settings/panel-links" class="<?= $navItemClass('/admin/settings/panel-links', true) ?>">
+                    <ion-icon name="link-outline" class="text-lg mr-2.5 text-indigo-600"></ion-icon>
+                    <span>প্যানেল লগইন লিংক</span>
+                </a>
                 <a href="<?= $base ?>/admin/settings" class="<?= $navItemClass('/admin/settings', true) ?>">
                     <ion-icon name="settings-outline" class="text-lg mr-2.5"></ion-icon>
                     <span>Settings</span>
